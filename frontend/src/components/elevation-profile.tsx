@@ -10,7 +10,14 @@ const HEIGHT = 300;
 const MARGIN = { top: 20, right: 20, bottom: 42, left: 66 };
 
 export function ElevationProfile({ samples }: ElevationProfileProps) {
-  if (samples.length < 2) {
+  const validSamples = samples.filter(
+    (sample) =>
+      Number.isFinite(sample.distanceKm) &&
+      sample.distanceKm >= 0 &&
+      Number.isFinite(sample.elevationMeters),
+  );
+
+  if (validSamples.length < 2) {
     return (
       <div className="flex min-h-72 items-center justify-center rounded-xl bg-stone-50 px-6 text-center text-stone-500">
         Višinski profil za to turo še ni na voljo.
@@ -19,20 +26,20 @@ export function ElevationProfile({ samples }: ElevationProfileProps) {
   }
 
   const minimumElevation = Math.min(
-    ...samples.map((sample) => sample.elevationMeters),
+    ...validSamples.map((sample) => sample.elevationMeters),
   );
   const maximumElevation = Math.max(
-    ...samples.map((sample) => sample.elevationMeters),
+    ...validSamples.map((sample) => sample.elevationMeters),
   );
   const maximumDistance = Math.max(
-    ...samples.map((sample) => sample.distanceKm),
+    ...validSamples.map((sample) => sample.distanceKm),
   );
   const elevationRange = Math.max(maximumElevation - minimumElevation, 1);
   const distanceRange = Math.max(maximumDistance, 0.1);
   const plotWidth = WIDTH - MARGIN.left - MARGIN.right;
   const plotHeight = HEIGHT - MARGIN.top - MARGIN.bottom;
 
-  const points = samples.map((sample) => {
+  const points = validSamples.map((sample) => {
     const x = MARGIN.left + (sample.distanceKm / distanceRange) * plotWidth;
     const y =
       MARGIN.top +

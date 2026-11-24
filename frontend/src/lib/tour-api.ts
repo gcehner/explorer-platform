@@ -1,5 +1,9 @@
 import "server-only";
 
+import {
+  fetchPublicTourFromBackend,
+  type PublishedTourDetail,
+} from "@/lib/public-tour-detail";
 import type { TourDetail } from "@/lib/tour-types";
 
 const DEFAULT_BACKEND_URL = "http://localhost:8080";
@@ -52,4 +56,13 @@ export async function getManagementTour(id: number): Promise<TourDetail> {
   }
 
   return (await response.json()) as TourDetail;
+}
+
+export async function getPublicTour(id: number): Promise<PublishedTourDetail | null> {
+  const result = await fetchPublicTourFromBackend(getBackendBaseUrl(), id);
+  if (result.kind === "not-found") return null;
+  if (result.kind === "error") {
+    throw new TourApiError(result.message, result.status);
+  }
+  return result.tour;
 }

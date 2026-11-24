@@ -33,8 +33,11 @@ cursor and a page size of 24.
 Current limitations:
 
 - area or mountain-range filtering is not supported by the public API and remains disabled;
-- cards are not links until the public `/mtb/[id]` detail route exists;
 - map clusters, route geometry and viewport-driven refresh remain Phase 4B work.
+
+Published-tour cards on the homepage and `/mtb` link to `/mtb/{id}`. The public detail route loads
+only `GET /api/tours/{id}` on the server, returns a genuine 404 for missing or unpublished tours,
+and renders the stored route geometry and elevation profile without using the management API.
 
 The homepage `NOVE TURE` section separately requests
 `GET /api/tours/latest?limit=6`. These results cover the entire published catalog and never depend

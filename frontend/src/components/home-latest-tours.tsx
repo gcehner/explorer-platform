@@ -1,11 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import {
   fetchLatestMtbTours,
   type MtbTourSummary,
 } from "@/lib/mtb-tour-listing";
+import { publicTourHref } from "@/lib/public-tour-detail";
 import {
   formatCountry,
   formatDecimal,
@@ -32,7 +34,11 @@ function HomeLatestTourCard({ tour }: { tour: MtbTourSummary }) {
     : dateFormat.format(publishedAt);
 
   return (
-    <article className="home-latest-card">
+    <Link
+      aria-label={`Odpri turo ${tour.title}`}
+      className="home-latest-card"
+      href={publicTourHref(tour.id)}
+    >
       <div className="home-latest-image" aria-hidden="true">
         <span>MTB</span>
         <b>△</b>
@@ -60,7 +66,7 @@ function HomeLatestTourCard({ tour }: { tour: MtbTourSummary }) {
           ) : null}
         </div>
       </div>
-    </article>
+    </Link>
   );
 }
 

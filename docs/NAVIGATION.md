@@ -32,7 +32,7 @@ add dropdowns or unrelated utility links without a new architecture decision.
 | --- | --- | --- |
 | `/` | MTB homepage based on `docs/mockups/home.html` | Implemented |
 | `/mtb` | MTB discovery, list, filters, and map based on `docs/mockups/mtb.html` | Phase 4A public API integration implemented |
-| `/mtb/[id]` | Public published MTB tour detail based on `docs/mockups/tour-detail.html` | Planned |
+| `/mtb/[id]` | Public published MTB tour detail based on `docs/mockups/tour-detail.html` | Implemented |
 | `/about` | Project/author introduction and contact | Implemented with content placeholders |
 
 There is no second-activity route or placeholder in this product. No compatibility redirect is
@@ -102,12 +102,15 @@ must use public APIs and never link to or depend on a management tour ID.
 - Homepage visual shell with MapLibre and truthful unavailable-data states.
 - Homepage `NOVE TURE` integration with the global latest-published endpoint.
 - `/mtb` geographic discovery with supported filters, cursor pagination, empty states, and MapLibre.
+- Public `/mtb/[id]` detail with breadcrumbs, route map, elevation profile, statistics, and
+  published-tour-only data access.
+- Homepage and discovery cards link to their public tour detail routes.
 - `/about` structure with biography and contact placeholders.
 - Development-only `/management/tours/[id]` preview.
 - Backend public list, map-cluster, geometry-discovery, and tour-detail APIs.
 
 ### Planned
 
-- Implement `/mtb/[id]` using the public published-tour detail API.
-- Add public detail breadcrumbs and listing-return navigation.
+- Connect map clusters and route-geometry discovery to the `/mtb` map.
+- Refresh discovery results when the map viewport changes.
 - Replace content placeholders with approved biography, contact, and local imagery.

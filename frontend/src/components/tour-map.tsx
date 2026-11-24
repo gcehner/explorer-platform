@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
 
 import type { RouteGeometry, StartLocation } from "@/lib/tour-types";
@@ -22,7 +22,11 @@ function isCoordinate(value: number[]): value is [number, number] {
   return (
     value.length >= 2 &&
     Number.isFinite(value[0]) &&
-    Number.isFinite(value[1])
+    Number.isFinite(value[1]) &&
+    value[0] >= -180 &&
+    value[0] <= 180 &&
+    value[1] >= -90 &&
+    value[1] <= 90
   );
 }
 
@@ -33,10 +37,13 @@ export function TourMap({
 }: TourMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [mapError, setMapError] = useState<string | null>(null);
+  const coordinates = useMemo(
+    () => (routeGeometry?.coordinates ?? []).filter(isCoordinate),
+    [routeGeometry],
+  );
 
   useEffect(() => {
     const container = containerRef.current;
-    const coordinates = (routeGeometry?.coordinates ?? []).filter(isCoordinate);
 
     if (!container || coordinates.length < 2) {
       return;
@@ -121,9 +128,9 @@ export function TourMap({
     });
 
     return () => map.remove();
-  }, [routeGeometry, startLocation, styleUrl]);
+  }, [coordinates, startLocation, styleUrl]);
 
-  if (!routeGeometry || routeGeometry.coordinates.length < 2) {
+  if (coordinates.length < 2) {
     return (
       <div className="flex min-h-96 items-center justify-center rounded-xl bg-stone-100 px-6 text-center text-stone-500">
         Trasa za to turo še ni na voljo.

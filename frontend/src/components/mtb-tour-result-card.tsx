@@ -1,4 +1,7 @@
+import Link from "next/link";
+
 import type { MtbTourSummary } from "@/lib/mtb-tour-listing";
+import { publicTourHref } from "@/lib/public-tour-detail";
 
 const numberFormat = new Intl.NumberFormat("sl-SI", {
   maximumFractionDigits: 1,
@@ -19,7 +22,11 @@ export function MtbTourResultCard({ tour }: { tour: MtbTourSummary }) {
   const location = [tour.mountainRange, country].filter(Boolean).join(" · ");
 
   return (
-    <article className="grid grid-cols-[112px_minmax(0,1fr)] gap-3 rounded-xl border border-[var(--color-border)] bg-white p-2.5 shadow-[0_5px_20px_rgba(20,35,22,0.055)] sm:grid-cols-[126px_minmax(0,1fr)]">
+    <Link
+      aria-label={`Odpri turo ${tour.title}`}
+      className="grid grid-cols-[112px_minmax(0,1fr)] gap-3 rounded-xl border border-[var(--color-border)] bg-white p-2.5 shadow-[0_5px_20px_rgba(20,35,22,0.055)] transition hover:border-[#b8c9ad] hover:shadow-[0_8px_24px_rgba(20,35,22,0.1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-mtb-dark)] sm:grid-cols-[126px_minmax(0,1fr)]"
+      href={publicTourHref(tour.id)}
+    >
       <div className="relative min-h-28 overflow-hidden rounded-lg bg-[linear-gradient(155deg,#e4e9df_0_28%,#b8c6b4_28%_45%,#789078_45%_63%,#4d6f55_63%)] sm:min-h-31">
         <span className="absolute inset-0 grid place-items-center text-3xl text-white/75" aria-hidden="true">
           △
@@ -74,6 +81,6 @@ export function MtbTourResultCard({ tour }: { tour: MtbTourSummary }) {
           ) : null}
         </div>
       </div>
-    </article>
+    </Link>
   );
 }

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { ElevationProfile } from "@/components/elevation-profile";
@@ -204,29 +205,12 @@ export default async function TourPreviewPage(
     : [];
 
   return (
-    <>
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#101513] text-white">
-        <div className="mx-auto flex h-[72px] w-[min(1420px,94vw)] items-center">
-          <div className="flex items-center gap-3">
-            <span className="grid size-10 place-items-center rounded-full border border-[#8aba4f]/50 text-xl text-[#8aba4f]">
-              △
-            </span>
-            <span>
-              <strong className="block text-lg tracking-[0.08em]">EXPLORER</strong>
-              <small className="text-[10px] tracking-[0.12em] text-[#9fc177]">
-                MTB TURE
-              </small>
-            </span>
-          </div>
-          <span className="ml-auto rounded-full border border-amber-200/25 bg-amber-100/10 px-3 py-1 text-xs font-bold tracking-wide text-amber-100">
-            LOKALNI MANAGEMENT PREDOGLED
-          </span>
-        </div>
-      </header>
-
       <main className="mx-auto mb-16 w-[min(1420px,94vw)]">
-        <div className="flex h-14 items-center text-sm text-stone-500">
-          Tura #{tour.id} · podatki iz management API
+        <div className="flex min-h-14 flex-wrap items-center justify-between gap-3 py-2 text-sm text-stone-500">
+          <span>Tura #{tour.id} · podatki iz management API</span>
+          <Link className="font-semibold text-[var(--color-mtb-dark)] hover:underline" href="/management/tours">
+            Nazaj na seznam tur
+          </Link>
         </div>
 
         <section className="tour-hero relative min-h-[430px] overflow-hidden rounded-2xl shadow-[0_12px_28px_rgba(20,30,23,0.12)]">
@@ -396,6 +380,5 @@ export default async function TourPreviewPage(
           </Card>
         </section>
       </main>
-    </>
   );
 }

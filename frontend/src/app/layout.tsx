@@ -10,7 +10,9 @@ export const metadata: Metadata = {
   description: "Kurirana zbirka MTB tur, GPX sledi in tehničnih informacij.",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({
+  children,
+}: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="sl">
       <body>{children}</body>

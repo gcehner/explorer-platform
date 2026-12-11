@@ -2,7 +2,14 @@
 
 The Explorer frontend uses Next.js App Router, React, TypeScript, Tailwind CSS and MapLibre GL JS.
 
-The local management preview supports any tour through the dynamic route:
+The local management area starts with the complete tour list:
+
+```text
+http://localhost:3000/management/tours
+```
+
+It supports status filtering, title/ID search, deterministic sorting and server-side pagination.
+Both drafts and published tours link to the existing dynamic management page:
 
 ```text
 http://localhost:3000/management/tours/{id}
@@ -55,7 +62,7 @@ npm install
 npm run dev
 ```
 
-Then open `http://localhost:3000/management/tours/{id}`, replacing `{id}` with the ID of an available tour.
+Then open `http://localhost:3000/management/tours`. You can open any available tour from the list.
 
 To use a different local backend, edit `EXPLORER_BACKEND_URL` in `.env.local`. The browser never receives this value; the Next.js server fetches the tour and passes only the response data to the page.
 
@@ -86,4 +93,6 @@ npm run typecheck
 npm run build
 ```
 
-The production build intentionally serves a 404 for every `/management/tours/{id}` preview until authentication is implemented.
+The production build intentionally serves a 404 for the complete `/management` route tree until
+authentication is implemented. This frontend restriction does not secure the unauthenticated
+Quarkus management API; keep that API limited to trusted local networks.

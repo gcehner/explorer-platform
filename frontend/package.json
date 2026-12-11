@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test test/mtb-tour-listing.test.mjs test/public-tour-detail.test.mjs",
+    "test": "node --test test/mtb-tour-listing.test.mjs test/public-tour-detail.test.mjs test/management-tour-list.test.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

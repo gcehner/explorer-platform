@@ -42,6 +42,12 @@ Public Tour reads use the `/api/tours` namespace. Management operations use
 The management API is currently unauthenticated and must not be exposed publicly without access
 control.
 
+The local management frontend lives under `/management`. Its first phase lists all imported tours
+through the server-side `GET /api/management/tours` integration and links to the existing dynamic
+tour preview. Next.js returns a production 404 for the entire management route tree. This frontend
+restriction is a deployment safeguard, not backend authentication: the Quarkus management API
+must still remain inaccessible from untrusted networks until authorization is implemented.
+
 ---
 
 ## Frontend

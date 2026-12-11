@@ -5,6 +5,11 @@ import {
   type PublishedTourDetail,
 } from "@/lib/public-tour-detail";
 import type { TourDetail } from "@/lib/tour-types";
+import {
+  fetchManagementTourPage,
+  type ManagementTourListQuery,
+  type ManagementTourPage,
+} from "@/lib/management-tour-list";
 
 const DEFAULT_BACKEND_URL = "http://localhost:8080";
 
@@ -56,6 +61,16 @@ export async function getManagementTour(id: number): Promise<TourDetail> {
   }
 
   return (await response.json()) as TourDetail;
+}
+
+export async function getManagementTours(
+  query: ManagementTourListQuery,
+): Promise<ManagementTourPage> {
+  const result = await fetchManagementTourPage(getBackendBaseUrl(), query);
+  if (result.kind === "error") {
+    throw new TourApiError(result.message, result.status);
+  }
+  return result.page;
 }
 
 export async function getPublicTour(id: number): Promise<PublishedTourDetail | null> {

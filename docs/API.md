@@ -314,3 +314,31 @@ fit a successful response. Exceeding either limit returns:
 
 The status is HTTP 422, allowing clients to keep displaying cluster or point features. Missing or
 invalid bbox, zoom or filters return HTTP 400. Antimeridian-crossing boxes remain unsupported.
+
+## Management tour list
+
+```text
+GET /api/management/tours
+```
+
+This unauthenticated endpoint is intended only for the trusted local management interface. It must
+not be exposed to untrusted networks. It returns lightweight rows for both `DRAFT` and `PUBLISHED`
+tours and never loads route geometry, elevation samples or photo collections.
+
+Supported query parameters:
+
+- `status`: `DRAFT` or `PUBLISHED`; omitted means both.
+- `search`: case-insensitive title substring, or an exact decimal tour ID.
+- `sort`: `id`, `title`, `tourDate`, `distance` or `totalAscent`.
+- `direction`: `asc` or `desc`.
+- `page`: one-based page number; defaults to `1`.
+- `pageSize`: `1-100`; defaults to `25`.
+
+The default order is `id desc`, used as the available proxy for import recency because the current
+schema has no creation timestamp. Every other sort uses tour ID as a stable secondary key.
+
+The response contains `items`, one-based `page`, `pageSize`, `totalItems`, `totalPages`, and global
+`counts` for all tours, drafts and published tours. A row contains only ID, title, publication
+status, tour date, country, mountain range, distance, ascent and optional import source provider.
+Garmin activity IDs and storage references are not returned. Invalid parameters return HTTP 400
+with `{ "message": "..." }`.

@@ -15,7 +15,9 @@ Both drafts and published tours link to the existing dynamic management page:
 http://localhost:3000/management/tours/{id}
 ```
 
-The preview is deliberately disabled when `NODE_ENV=production`. The management API is currently unauthenticated and must not be exposed publicly.
+Each tour opens in view mode. For drafts, **Uredi** enables the same form. **Prekliči** restores the last saved values and **Shrani** sends changed editorial fields through a development-only server action. GPS statistics are read-only. Published tours link to their public detail page. M3 adds preview and publication controls, and M5 will add photo management within this form.
+
+The management layout and save action reject production access. Keep the unauthenticated management API on a trusted local network.
 
 ## Local prerequisites
 

@@ -59,7 +59,13 @@ public class ManagementTourResource {
     @Path("/{id}")
     @Consumes(MediaType.APPLICATION_JSON)
     public TourDetailResponse updateTour(@PathParam("id") long id, ObjectNode patch) {
-        return updateService.updateDraft(id, patch);
+        return updateService.update(id, patch);
+    }
+
+    @POST
+    @Path("/{id}/unpublish")
+    public TourDetailResponse unpublishTour(@PathParam("id") long id) {
+        return publicationService.unpublish(id);
     }
 
     @POST

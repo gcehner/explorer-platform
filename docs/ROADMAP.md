@@ -62,8 +62,8 @@
 
 * [x] M1 — Tour list, status/search filters, sorting and pagination
 * [ ] M2 — Draft tour editing
-* [ ] M3 — Preview and publication controls
-* [ ] M4 — Published-tour editing and unpublication policy
+* [x] M3 — Preview and publication controls
+* [x] M4 — Published-tour editing and unpublication
 * [ ] M5 — Photo management
 * [ ] M6 — Tour deletion
 * [ ] M7 — Authentication and authorization

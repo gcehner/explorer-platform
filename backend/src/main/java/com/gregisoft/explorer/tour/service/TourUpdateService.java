@@ -70,18 +70,14 @@ public class TourUpdateService {
     }
 
     @Transactional
-    public TourDetailResponse updateDraft(long id, ObjectNode patch) {
+    public TourDetailResponse update(long id, ObjectNode patch) {
         if (patch == null) {
             throw TourUpdateException.badRequest("A JSON object is required.");
         }
         rejectUnknownFields(patch, EDITABLE_FIELDS, "Tour patch");
 
-        Tour tour = repository.findById(id)
+        Tour tour = repository.findByIdForUpdate(id)
                 .orElseThrow(() -> new NotFoundException("Tour was not found."));
-        if (tour.getPublicationStatus() != PublicationStatus.DRAFT) {
-            throw TourUpdateException.conflict("Only draft Tours can be edited.");
-        }
-
         try {
             applyIdentity(patch, tour);
             applyStartLocation(patch, tour);
@@ -93,6 +89,9 @@ public class TourUpdateService {
             applyBikeTypes(patch, tour);
             applySurfaceComposition(patch, tour);
             applyYoutubeVideoId(patch, tour);
+            if (tour.getPublicationStatus() == PublicationStatus.PUBLISHED) {
+                tour.validateForPublication();
+            }
             return TourReadService.toResponse(tour);
         } catch (TourUpdateException exception) {
             throw exception;

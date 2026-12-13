@@ -342,3 +342,24 @@ The response contains `items`, one-based `page`, `pageSize`, `totalItems`, `tota
 status, tour date, country, mountain range, distance, ascent and optional import source provider.
 Garmin activity IDs and storage references are not returned. Invalid parameters return HTTP 400
 with `{ "message": "..." }`.
+
+## Management editorial updates and publication
+
+```text
+PATCH /api/management/tours/{id}
+POST  /api/management/tours/{id}/publish
+POST  /api/management/tours/{id}/unpublish
+```
+
+All three operations return HTTP 200 with the authoritative management tour detail
+and HTTP 404 for an unknown tour. PATCH preserves its existing editable fields,
+presence rules, and complete replacements for nested objects and collections.
+Drafts may remain incomplete. Published updates retain status and publication time.
+They must pass the same domain checks as publication. An invalid update returns
+HTTP 422 and rolls back all changes.
+
+Unpublish is idempotent and sets status to `DRAFT` with `publishedAt: null`.
+The tour and its associations remain available through management. Fresh public
+detail, discovery, latest, map, and geometry requests exclude it. Publishing the
+draft again assigns a new UTC timestamp. Repeating publish on an already published
+tour preserves its current timestamp.

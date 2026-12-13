@@ -9,6 +9,7 @@ import com.gregisoft.explorer.tour.type.PublicationStatus;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
+import jakarta.persistence.LockModeType;
 
 import java.math.BigDecimal;
 import java.sql.Date;
@@ -32,6 +33,11 @@ public class TourRepository {
 
     public Optional<Tour> findById(long id) {
         return Optional.ofNullable(entityManager.find(Tour.class, id));
+    }
+
+    // All editorial and publication mutations take the same row lock before reading state.
+    public Optional<Tour> findByIdForUpdate(long id) {
+        return Optional.ofNullable(entityManager.find(Tour.class, id, LockModeType.PESSIMISTIC_WRITE));
     }
 
     public Optional<Tour> findPublishedById(long id) {

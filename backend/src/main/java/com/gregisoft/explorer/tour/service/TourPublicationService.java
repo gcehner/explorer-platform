@@ -22,8 +22,16 @@ public class TourPublicationService {
     }
 
     @Transactional
+    public TourDetailResponse unpublish(long id) {
+        Tour tour = repository.findByIdForUpdate(id)
+                .orElseThrow(() -> new NotFoundException("Tour was not found."));
+        tour.unpublish();
+        return TourReadService.toResponse(tour);
+    }
+
+    @Transactional
     public TourDetailResponse publish(long id) {
-        Tour tour = repository.findById(id)
+        Tour tour = repository.findByIdForUpdate(id)
                 .orElseThrow(() -> new NotFoundException("Tour was not found."));
 
         try {

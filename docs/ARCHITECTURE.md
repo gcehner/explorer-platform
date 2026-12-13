@@ -124,7 +124,13 @@ It is responsible for:
 * generating normalized route geometry as a GeoJSON LineString
 * importing photos
 * creating tour drafts
-* publishing tours
+* publishing and unpublishing tours
+* editing editorial fields on drafts and published tours
+
+Editorial PATCH, publish, and unpublish acquire a pessimistic write lock on the same
+Tour row within their transactions. Published edits use the same domain validation
+as publication and retain the existing timestamp. Unpublication clears it, and
+republication assigns a fresh UTC timestamp. Public read queries filter by publication status.
 * automation and batch operations
 
 The CLI communicates only through the backend REST API.

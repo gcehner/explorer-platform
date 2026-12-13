@@ -405,7 +405,12 @@ public class Tour {
         publicationStatus = PublicationStatus.PUBLISHED;
     }
 
-    private void validateForPublication() {
+    public void unpublish() {
+        publicationStatus = PublicationStatus.DRAFT;
+        publishedAt = null;
+    }
+
+    public void validateForPublication() {
         requirePresent(title, "Title");
         requirePresent(mountainRange, "Mountain range");
         requirePresent(countryCode, "Country code");

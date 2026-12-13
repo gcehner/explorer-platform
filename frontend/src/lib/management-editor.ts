@@ -99,14 +99,15 @@ export function openEditor(saved: EditorTour) {
 type EditorEvent =
   | { type: "edit" | "cancel" | "clearMessages" }
   | { type: "change"; key: string; value: string }
-  | { type: "saved" | "published"; tour: EditorTour }
+  | { type: "saved" | "published" | "unpublished"; tour: EditorTour }
   | { type: "failed"; error: string };
 export function editorReducer(state: ReturnType<typeof openEditor>, event: EditorEvent) {
   switch (event.type) {
-    case "edit": return { ...state, editing: state.saved.status === "DRAFT", notice: "", error: "" };
+    case "edit": return { ...state, editing: true, notice: "", error: "" };
     case "cancel": return openEditor(state.saved);
     case "change": return state.editing ? { ...state, values: { ...state.values, [event.key]: event.value }, error: "" } : state;
     case "clearMessages": return { ...state, error: "", notice: "" };
+    case "unpublished": return { ...openEditor(event.tour), notice: "Objava ture je umaknjena." };
     case "published": return { ...openEditor(event.tour), notice: "Tura je objavljena." };
     case "saved": return { ...openEditor(event.tour), notice: "Spremembe so shranjene." };
     case "failed": return { ...state, error: event.error };

@@ -15,11 +15,11 @@ Both drafts and published tours link to the existing dynamic management page:
 http://localhost:3000/management/tours/{id}
 ```
 
-Each tour opens in view mode. For drafts, **Uredi** enables the same form. **Prekliči** restores the last saved values and **Shrani** sends changed editorial fields through a development-only server action. GPS statistics are read-only. Published tours link to their public detail page. In View mode, **Predogled** opens the latest saved tour in a separate tab at /management/tours/[id]/preview. It shares the public detail presentation and reads the management endpoint server-side. The preview also supports published tours via its direct URL. It uses uncached data and is marked noindex.
+Each tour opens in view mode. **Uredi** enables the same form for drafts and published tours. **Prekliči** restores the last saved values and **Shrani** sends changed editorial fields through a development-only server action. GPS statistics are read-only. Published tours link to their public detail page with **Javna stran**. Published edits must pass publication validation and keep their original publication timestamp. **Umakni objavo** opens a confirmation dialog and returns the tour to draft after the backend confirms. A draft can be published again through **Objavi**. In View mode, **Predogled** opens the latest saved tour in a separate tab at /management/tours/[id]/preview. It shares the public detail presentation and reads the management endpoint server-side. The preview also supports published tours via its direct URL. It uses uncached data and is marked noindex.
 
 **Objavi** checks the saved draft and lists missing publication requirements. A ready draft requires explicit confirmation. Quarkus performs final validation and sets the publication timestamp. After success, the form stays in View mode and displays the public link. M5 will add photo management within this form.
 
-The management layout, preview route, save action, and publication actions reject production access. Keep the unauthenticated management API on a trusted local network.
+The management layout, preview route, save action, and publication and unpublication actions reject production access. Keep the unauthenticated management API on a trusted local network.
 
 ## Local prerequisites
 

@@ -16,6 +16,7 @@ import com.gregisoft.explorer.tour.value.TourStatistics;
 
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.http.ContentType;
+import io.restassured.response.Response;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import jakarta.transaction.Transactional;
@@ -41,6 +42,7 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @QuarkusTest
 class TourUpdateResourceTest {
@@ -263,9 +265,93 @@ class TourUpdateResourceTest {
     }
 
     @Test
-    void missingTourReturnsNotFoundAndPublishedTourReturnsConflict() {
+    void missingTourReturnsNotFound() {
         patch(Long.MAX_VALUE, "{}", 404);
-        patch(publishedTourId, "{\"title\":\"Changed\"}", 409);
+        given().post("/api/management/tours/{id}/unpublish", Long.MAX_VALUE)
+                .then().statusCode(404);
+    }
+
+    @Test
+    void editsPublishedTourWithoutChangingPublicationTimestampOrImportedData() {
+        Response before = managementDetail();
+        patch(publishedTourId, "{\"title\":\"Changed\",\"carryingPercentage\":0}", 200);
+        Response after = managementDetail();
+        after.then()
+                .body("title", equalTo("Changed"))
+                .body("carryingPercentage", equalTo(0))
+                .body("publicationStatus", equalTo("PUBLISHED"))
+                .body("publishedAt", equalTo(before.jsonPath().getString("publishedAt")));
+        assertAssociatedDataPreserved(before, after);
+        given().get("/api/tours/{id}", publishedTourId)
+                .then().statusCode(200).body("title", equalTo("Changed"));
+        given().get("/api/tours/latest")
+                .then().statusCode(200)
+                .body("items[0].publishedAt", equalTo(before.jsonPath().getString("publishedAt")));
+    }
+
+    @Test
+    void rollsBackPublishedEditsThatViolatePublicationRequirements() {
+        Response before = managementDetail();
+        patch(publishedTourId, "{\"title\":\"Must roll back\",\"surfaceComposition\":[]}", 422);
+        patch(publishedTourId, "{\"title\":\"Must roll back\",\"recommendedBikeTypes\":[]}", 422);
+        assertEquals(before.jsonPath().getMap("$"), managementDetail().jsonPath().getMap("$"));
+    }
+
+    @Test
+    void unpublishesIdempotentlyAndRepublishesWithNewTimestamp() {
+        Response before = managementDetail();
+        assertPublicVisibility(true);
+        var beforeGpx = gpxAssociation();
+        for (int attempt = 0; attempt < 2; attempt++) {
+            given().post("/api/management/tours/{id}/unpublish", publishedTourId)
+                    .then().statusCode(200)
+                    .body("publicationStatus", equalTo("DRAFT"))
+                    .body("publishedAt", nullValue());
+        }
+        Response draft = managementDetail();
+        assertAssociatedDataPreserved(before, draft);
+        assertEquals(beforeGpx, gpxAssociation());
+        assertPublicVisibility(false);
+
+        given().post("/api/management/tours/{id}/publish", publishedTourId)
+                .then().statusCode(200).body("publicationStatus", equalTo("PUBLISHED"));
+        Response republished = managementDetail();
+        assertTrue(OffsetDateTime.parse(republished.jsonPath().getString("publishedAt"))
+                .isAfter(OffsetDateTime.parse(before.jsonPath().getString("publishedAt"))));
+        assertAssociatedDataPreserved(before, republished);
+        assertEquals(beforeGpx, gpxAssociation());
+        assertPublicVisibility(true);
+    }
+
+    private Response managementDetail() {
+        return given().get("/api/management/tours/{id}", publishedTourId)
+                .then().statusCode(200).extract().response();
+    }
+
+    private String gpxAssociation() {
+        return (String) entityManager.createNativeQuery("""
+                select to_jsonb(gpx_track)::text from gpx_track where tour_id = :id
+                """).setParameter("id", publishedTourId).getSingleResult();
+    }
+
+    private static void assertAssociatedDataPreserved(Response before, Response after) {
+        for (String field : List.of("id", "statistics", "routeGeometry", "elevationProfile", "photos", "coverPhotoId")) {
+            assertEquals(before.jsonPath().getObject(field, Object.class),
+                    after.jsonPath().getObject(field, Object.class), field);
+        }
+    }
+
+    private void assertPublicVisibility(boolean visible) {
+        given().get("/api/tours/{id}", publishedTourId).then().statusCode(visible ? 200 : 404);
+        given().get("/api/tours/latest").then().statusCode(200).body("items", hasSize(visible ? 1 : 0));
+        String bbox = "13.4,46.4,13.7,46.6";
+        given().queryParam("bbox", bbox).get("/api/tours")
+                .then().statusCode(200).body("items", hasSize(visible ? 1 : 0));
+        for (String endpoint : List.of("map", "geometry")) {
+            given().queryParam("bbox", bbox).queryParam("zoom", 14)
+                    .get("/api/tours/" + endpoint)
+                    .then().statusCode(200).body("features", hasSize(visible ? 1 : 0));
+        }
     }
 
     private long persistImportedDraft(LocalDate tourDate) {

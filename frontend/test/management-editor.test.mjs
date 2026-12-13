@@ -76,7 +76,10 @@ test("edit, error, cancel and authoritative save transitions",()=>{
   const saved=editorReducer(dirty,{type:"saved",tour:editorDetail({...dto,title:"Preval"},5)});
   assert.equal(saved.editing,false);
   assert.deepEqual(changedGroups(saved.saved.values,saved.values),{});
-  assert.equal(editorReducer(openEditor({...initial,status:"PUBLISHED"}),{type:"edit"}).editing,false);
+  const publishedView = openEditor({...initial, status: "PUBLISHED"});
+  const publishedEdit = editorReducer(publishedView, {type:"edit"});
+  assert.equal(publishedEdit.editing, true);
+  assert.deepEqual(editorReducer(publishedEdit, {type:"cancel"}), publishedView);
 });
 
 test("management actions guard production and handle backend success and rejection", async (t) => {
@@ -86,7 +89,7 @@ test("management actions guard production and handle backend success and rejecti
     "@/lib/management-access": new URL("../src/lib/management-access.ts", import.meta.url).href,
     "@/lib/management-editor": new URL("../src/lib/management-editor.ts", import.meta.url).href,
     "@/lib/tour-api": "data:text/javascript,export const getBackendBaseUrl=()=>'http://fixture.invalid'; export class TourApiError extends Error {}; export const getManagementTour=(id)=>fetch('http://fixture.invalid/api/management/tours/'+id).then(response=>response.json())",
-    "next/cache": "data:text/javascript,export const revalidatePath=()=>{}",
+    "next/cache": "data:text/javascript,export const paths=[]; export const revalidatePath=(path)=>paths.push(path)",
   };
   const hooks = registerHooks({
     resolve(specifier, context, next) {
@@ -99,7 +102,8 @@ test("management actions guard production and handle backend success and rejecti
     if (previous === undefined) delete process.env.NODE_ENV;
     else process.env.NODE_ENV = previous;
   });
-  const { saveTour, checkTourPublication, publishTour } = await import("../src/app/management/tours/[id]/actions.ts");
+  const { saveTour, checkTourPublication, publishTour, unpublishTour } = await import("../src/app/management/tours/[id]/actions.ts");
+  const { paths } = await import("next/cache");
   const request = t.mock.method(globalThis, "fetch", async (url, options) => {
     assert.equal(url, "http://fixture.invalid/api/management/tours/5");
     assert.equal(options.method, "PATCH");
@@ -111,6 +115,8 @@ test("management actions guard production and handle backend success and rejecti
   assert.ok((await saveTour(5, change)).error);
   assert.ok((await checkTourPublication(5)).error);
   assert.ok((await publishTour(5)).error);
+  assert.ok((await unpublishTour(5)).error);
+  assert.ok((await saveTour(5, change, true)).error);
   assert.equal(request.mock.callCount(), 0);
   process.env.NODE_ENV = "test";
   assert.equal((await saveTour(5, change)).tour.values.title, "Preval");
@@ -141,6 +147,59 @@ test("management actions guard production and handle backend success and rejecti
   assert.match((await publishTour(5)).error, /Datoteka GPX/);
   request.mock.mockImplementation(async () => Response.json(draft));
   assert.match((await publishTour(5)).error, /nepričakovan odgovor/);
+
+  const full = {
+    ...draft, title:"Before", mountainRange:"Karavanke", countryCode:"SI",
+    startLocation:{name:"Preval", latitude:46, longitude:14},
+    shortDescription:"Kratek opis", technicalDescription:"Tehnični opis",
+    statistics:{distanceKm:20}, estimatedDuration:{minimumHours:2, maximumHours:3},
+    tourDate:"2026-12-11", routeGeometry:{type:"LineString", coordinates:[[14,46],[15,46]]},
+    technicalDifficulty:"S0", physicalDifficulty:1, exposureRating:"E1", scenicRating:1,
+    carryingPercentage:0, routeType:"LOOP",
+    surfaceComposition:[{surfaceType:"GRAVEL", percentage:100}],
+    elevationProfile:[{distanceKm:0, elevationMeters:500}],
+    publicationStatus:"PUBLISHED", publishedAt:"2026-12-11T12:00:00Z",
+  };
+  const relevantPaths = ["/management/tours", "/management/tours/5", "/management/tours/5/preview", "/mtb/5", "/mtb", "/"];
+  paths.length = 0;
+  let writes = 0;
+  request.mock.mockImplementation(async (_url, options) => {
+    if (options?.method === "PATCH") {
+      writes++;
+      return Response.json({...full, ...JSON.parse(options.body)});
+    }
+    return Response.json(full);
+  });
+  assert.match((await saveTour(5, {surfaceComposition:{ASPHALT:"",GRAVEL:"90",FOREST_ROAD:"",SINGLETRACK:"",DOUBLETRACK:""}}, true)).error, /100 %/);
+  assert.equal(writes, 0);
+  assert.deepEqual(paths, []);
+  const edited = await saveTour(5, change, true);
+  assert.equal(edited.tour.status, "PUBLISHED");
+  assert.equal(edited.tour.values.title, "Preval");
+  assert.equal(writes, 1);
+  assert.deepEqual(paths, relevantPaths);
+
+  paths.length = 0;
+  request.mock.mockImplementation(async (_url, options) => options?.method === "PATCH"
+    ? Response.json({message:"Invalid field"}, {status:422}) : Response.json(full));
+  assert.match((await saveTour(5, change, true)).error, /Invalid field/);
+  assert.deepEqual(paths, []);
+
+  request.mock.mockImplementation(async (url, options) => {
+    assert.equal(url, "http://fixture.invalid/api/management/tours/5/unpublish");
+    assert.equal(options.method, "POST");
+    return Response.json({...full, publicationStatus:"DRAFT", publishedAt:null});
+  });
+  const resultAfterWithdrawal = await unpublishTour(5);
+  const unpublished = editorReducer(published, {type:"unpublished", tour:resultAfterWithdrawal.tour});
+  assert.equal(unpublished.saved.status, "DRAFT");
+  assert.equal(unpublished.editing, false);
+  assert.match(unpublished.notice, /umaknjena/);
+  assert.deepEqual(paths, relevantPaths);
+  paths.length = 0;
+  request.mock.mockImplementation(async () => Response.json({message:"Unavailable"}, {status:503}));
+  assert.match((await unpublishTour(5)).error, /Unavailable/);
+  assert.deepEqual(paths, []);
 });
 
 test("uses all ISO country codes with Slovenian labels sorted by Slovenian collation", () => {
@@ -171,7 +230,7 @@ test("renders blanks, zero, country and rating options inside read-only View fie
   const { registerHooks } = await import("node:module");
   const formUrl = new URL("../src/app/management/tours/%5Bid%5D/tour-form.tsx", import.meta.url);
   const links = import.meta.resolve("next/link.js");
-  const action = "data:text/javascript,export function checkTourPublication(){}; export function publishTour(){}; export function saveTour(){throw Error('Unexpected save')}";
+  const action = "data:text/javascript,export function checkTourPublication(){}; export function publishTour(){}; export function unpublishTour(){}; export function saveTour(){throw Error('Unexpected save')}";
   const hooks = registerHooks({
     resolve(specifier, context, next) {
       if (context.parentURL === formUrl.href) {
@@ -218,7 +277,14 @@ test("renders blanks, zero, country and rating options inside read-only View fie
   assert.match(populated, /Najkrajše trajanje<span[^>]*><input[^>]*value="3,0"\/><span aria-hidden="true">h<\/span>/);
   assert.match(populated, /Najdaljše trajanje<span[^>]*><input[^>]*value="3,5"/);
   assert.match(populated, /Vzpon<input[^>]*value="0 m"/);
-  assert.doesNotMatch(populated, />Uredi<|>Objavi<|>Predogled</);
+  assert.match(populated, />Uredi</);
+  assert.match(populated, />Javna stran</);
+  assert.match(populated, /<dialog[^>]*aria-labelledby="unpublish-title"[^>]*>/);
+  const dialog = populated.slice(populated.indexOf("<dialog"));
+  assert.match(dialog, /<form[^>]*method="dialog"/);
+  assert.match(dialog, /<button[^>]*type="submit"[^>]*>Prekliči<\/button>/);
+  assert.match(dialog, /<button[^>]*type="button"[^>]*>Umakni objavo/);
+  assert.doesNotMatch(populated, />Objavi<|>Predogled</);
   assert.match(render({...dto, countryCode: "YU"}), /<option value="YU" selected="">[^<]+<\/option>/);
 });
 

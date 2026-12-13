@@ -5,7 +5,7 @@ import { fields,bikes,surfaces,ratingLabels,changedGroups,buildPatch,normalizeDu
 import { formatBikeType,formatSurfaceType,formatRouteType,formatCountry,getCountryOptions } from "@/lib/tour-format";
 import { confirmTourPublication } from "@/lib/tour-publication";
 import { managementStatusLabel } from "@/lib/management-tour-list";
-import { checkTourPublication, publishTour, saveTour } from "./actions";
+import { checkTourPublication, publishTour, saveTour, unpublishTour } from "./actions";
 
 const control="block w-full rounded-md border border-stone-300 bg-white px-3 py-2 disabled:bg-stone-50 disabled:text-stone-800";
 const button="rounded-md border border-stone-300 bg-white px-4 py-2 font-semibold disabled:opacity-50";
@@ -26,6 +26,7 @@ export function TourForm({initial}:{initial:ReturnType<typeof editorDetail>}) {
   const [{saved,values,editing,error,notice},dispatch]=useReducer(editorReducer,initial,openEditor);
   const [busy,setBusy]=useState(false);
   const lock=useRef(false);
+  const unpublishDialog = useRef<HTMLDialogElement>(null);
   const [publicationPending, setPublicationPending] = useState(false);
   const [issues, setIssues] = useState<string[]>([]);
   const changes=changedGroups(saved.values,values), dirty=Object.keys(changes).length>0;
@@ -47,7 +48,7 @@ export function TourForm({initial}:{initial:ReturnType<typeof editorDetail>}) {
     lock.current=true;setBusy(true);
     try {
       buildPatch(changes);
-      const result=await saveTour(saved.id,changes);
+      const result=await saveTour(saved.id, changes, saved.status === "PUBLISHED");
       if (!result.tour) {dispatch({type:"failed",error:result.error});return;}
       dispatch({type:"saved",tour:result.tour});
     } catch (err){dispatch({type:"failed",error:err instanceof Error?err.message:"Shranjevanje ni uspelo."});}
@@ -83,6 +84,24 @@ export function TourForm({initial}:{initial:ReturnType<typeof editorDetail>}) {
     }
   }
 
+  async function unpublish() {
+    if (editing || saved.status !== "PUBLISHED" || lock.current) return;
+    lock.current = true;
+    unpublishDialog.current?.close();
+    setPublicationPending(true);
+    dispatch({ type: "clearMessages" });
+    try {
+      const result = await unpublishTour(saved.id);
+      if (result.tour) dispatch({ type: "unpublished", tour: result.tour });
+      else dispatch({ type: "failed", error: result.error });
+    } catch {
+      dispatch({ type: "failed", error: "Umika objave ni bilo mogoče potrditi. Osveži stran in preveri stanje ture." });
+    } finally {
+      lock.current = false;
+      setPublicationPending(false);
+    }
+  }
+
   const total=surfaces.reduce((sum,k)=>sum+Number(values[k]),0);
   return <main className="mx-auto max-w-5xl px-4 py-6">
     <Link href="/management/tours" className="text-[var(--color-mtb-dark)] underline">Nazaj na seznam tur</Link>
@@ -93,22 +112,36 @@ export function TourForm({initial}:{initial:ReturnType<typeof editorDetail>}) {
         <div className="flex flex-wrap gap-2">{editing ? <>
           <button type="submit" className={button} disabled={busy||!dirty}>{busy?"Shranjujem …":"Shrani"}</button>
           <button type="button" className={button} disabled={busy} onClick={cancel}>Prekliči</button></> :
-          saved.status === "DRAFT" ? (
+          <>
+            <button type="button" className={button} disabled={publicationPending} onClick={() => {
+              setIssues([]);
+              dispatch({ type: "edit" });
+            }}>Uredi</button>
+            {saved.status === "DRAFT" ? (
             <>
               <Link className={button} href={"/management/tours/" + saved.id + "/preview"} target="_blank" rel="noopener" prefetch={false}>
                 Predogled
               </Link>
-              <button type="button" className={button} disabled={publicationPending} onClick={() => {
-                setIssues([]);
-                dispatch({ type: "edit" });
-              }}>Uredi</button>
               <button type="button" className={button} disabled={publicationPending} onClick={publish}>
                 {publicationPending ? "Objava v teku …" : "Objavi"}
               </button>
             </>
-          ) :
-          <Link className={button} href={"/mtb/"+saved.id}>Javni pogled</Link>}</div>
+            ) : (
+              <>
+                <Link className={button} href={"/mtb/" + saved.id}>Javna stran</Link>
+                <button type="button" className={button + " text-red-800"} disabled={publicationPending}
+                  onClick={() => unpublishDialog.current?.showModal()}>
+                  {publicationPending ? "Umik objave v teku …" : "Umakni objavo"}
+                </button>
+              </>
+            )}
+          </>}</div>
       </header>
+      {editing && saved.status === "PUBLISHED" && (
+        <p className="mb-4 text-sm text-stone-700">
+          Tura je objavljena. Shranjene spremembe bodo takoj vidne na javni strani.
+        </p>
+      )}
       {error && <p className="mb-3 text-red-800" role="alert">{error}</p>}
       {issues.length > 0 && (
         <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-4" role="alert">
@@ -227,5 +260,21 @@ export function TourForm({initial}:{initial:ReturnType<typeof editorDetail>}) {
         <p className="mt-3 text-sm text-stone-600">Samodejno izračunani podatki iz GPS trase.</p>
       </fieldset>
     </form>
+    {saved.status === "PUBLISHED" && !editing && (
+      <dialog ref={unpublishDialog} aria-labelledby="unpublish-title" aria-describedby="unpublish-description"
+        className="m-auto w-[min(90vw,32rem)] rounded-xl border border-stone-200 bg-white p-5 backdrop:bg-black/40">
+        <h2 id="unpublish-title" className="text-lg font-semibold">Umik objave</h2>
+        <p id="unpublish-description" className="mt-2 text-sm text-stone-700">
+          Ali želiš umakniti objavo ture »{saved.values.title}«? Tura ne bo več dostopna na javni strani Explorer.
+          Vsi podatki bodo ohranjeni, turo pa boš lahko ponovno uredil in objavil.
+        </p>
+        <form method="dialog" className="mt-4 flex flex-wrap justify-end gap-2">
+          <button type="submit" className={button}>Prekliči</button>
+          <button type="button" className={button + " border-red-800 text-red-800"} onClick={unpublish}>
+            Umakni objavo
+          </button>
+        </form>
+      </dialog>
+    )}
   </main>;
 }

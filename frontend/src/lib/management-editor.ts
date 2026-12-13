@@ -97,15 +97,17 @@ export function openEditor(saved: EditorTour) {
   return { saved, values: saved.values, editing: false, error: "", notice: "" };
 }
 type EditorEvent =
-  | { type: "edit" | "cancel" }
+  | { type: "edit" | "cancel" | "clearMessages" }
   | { type: "change"; key: string; value: string }
-  | { type: "saved"; tour: EditorTour }
+  | { type: "saved" | "published"; tour: EditorTour }
   | { type: "failed"; error: string };
 export function editorReducer(state: ReturnType<typeof openEditor>, event: EditorEvent) {
   switch (event.type) {
-    case "edit": return { ...state, editing: state.saved.status === "DRAFT", notice: "" };
+    case "edit": return { ...state, editing: state.saved.status === "DRAFT", notice: "", error: "" };
     case "cancel": return openEditor(state.saved);
     case "change": return state.editing ? { ...state, values: { ...state.values, [event.key]: event.value }, error: "" } : state;
+    case "clearMessages": return { ...state, error: "", notice: "" };
+    case "published": return { ...openEditor(event.tour), notice: "Tura je objavljena." };
     case "saved": return { ...openEditor(event.tour), notice: "Spremembe so shranjene." };
     case "failed": return { ...state, error: event.error };
   }

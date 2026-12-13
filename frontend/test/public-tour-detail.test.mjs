@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   fetchPublicTourFromBackend,
   parsePublicTourDetail,
+  parseManagementPreview,
   parsePublicTourId,
   publicTourHref,
 } from "../src/lib/public-tour-detail.ts";
@@ -177,4 +178,19 @@ test("uses only ordered, publicly resolvable tour photos", () => {
   assert.equal(findPublicCoverPhoto(photos, 2)?.id, 2);
   assert.equal(findPublicCoverPhoto(photos, 3), null);
   assert.equal(findPublicCoverPhoto(photos, null), null);
+});
+
+test("management preview accepts a real draft shape without relaxing public detail validation", () => {
+  const draft = publishedTour({
+    title: null, publicationStatus: "DRAFT", publishedAt: null, technicalDescription: null,
+    photos: [], startLocation: null,
+  });
+  const preview = parseManagementPreview(draft, 35);
+  assert.equal(preview.title, null);
+  assert.equal(preview.startLocation, null);
+  assert.equal(preview.routeGeometry.coordinates.length, 2);
+  assert.equal(preview.elevationProfile.length, 2);
+  assert.throws(() => parseManagementPreview(draft, 32));
+  assert.throws(() => parsePublicTourDetail(draft));
+  assert.deepEqual(parseManagementPreview(publishedTour(), 35), parsePublicTourDetail(publishedTour()));
 });

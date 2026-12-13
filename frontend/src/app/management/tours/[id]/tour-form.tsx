@@ -3,8 +3,9 @@ import Link from "next/link";
 import { useState,useRef,useEffect,useReducer } from "react";
 import { fields,bikes,surfaces,ratingLabels,changedGroups,buildPatch,normalizeDurationInput,editorReducer,openEditor,type editorDetail } from "@/lib/management-editor";
 import { formatBikeType,formatSurfaceType,formatRouteType,formatCountry,getCountryOptions } from "@/lib/tour-format";
+import { confirmTourPublication } from "@/lib/tour-publication";
 import { managementStatusLabel } from "@/lib/management-tour-list";
-import { saveTour } from "./actions";
+import { checkTourPublication, publishTour, saveTour } from "./actions";
 
 const control="block w-full rounded-md border border-stone-300 bg-white px-3 py-2 disabled:bg-stone-50 disabled:text-stone-800";
 const button="rounded-md border border-stone-300 bg-white px-4 py-2 font-semibold disabled:opacity-50";
@@ -25,6 +26,8 @@ export function TourForm({initial}:{initial:ReturnType<typeof editorDetail>}) {
   const [{saved,values,editing,error,notice},dispatch]=useReducer(editorReducer,initial,openEditor);
   const [busy,setBusy]=useState(false);
   const lock=useRef(false);
+  const [publicationPending, setPublicationPending] = useState(false);
+  const [issues, setIssues] = useState<string[]>([]);
   const changes=changedGroups(saved.values,values), dirty=Object.keys(changes).length>0;
   useEffect(()=>{
     if (!dirty) return;
@@ -50,6 +53,36 @@ export function TourForm({initial}:{initial:ReturnType<typeof editorDetail>}) {
     } catch (err){dispatch({type:"failed",error:err instanceof Error?err.message:"Shranjevanje ni uspelo."});}
     finally{lock.current=false;setBusy(false);}
   }
+  async function publish() {
+    if (editing || saved.status !== "DRAFT" || lock.current) return;
+    lock.current = true;
+    setPublicationPending(true);
+    setIssues([]);
+    dispatch({ type: "clearMessages" });
+    try {
+      const readiness = await checkTourPublication(saved.id);
+      if (readiness.error !== undefined) {
+        dispatch({ type: "failed", error: readiness.error });
+        return;
+      }
+      if (readiness.issues.length) {
+        setIssues(readiness.issues);
+        return;
+      }
+
+      const title = readiness.title || saved.values.title;
+      const result = await confirmTourPublication(title, (message) => window.confirm(message), () => publishTour(saved.id));
+      if (!result) return;
+      if (result.tour) dispatch({ type: "published", tour: result.tour });
+      else dispatch({ type: "failed", error: result.error });
+    } catch {
+      dispatch({ type: "failed", error: "Postopka objave ni bilo mogoče dokončati. Osveži stran in preveri stanje ture." });
+    } finally {
+      lock.current = false;
+      setPublicationPending(false);
+    }
+  }
+
   const total=surfaces.reduce((sum,k)=>sum+Number(values[k]),0);
   return <main className="mx-auto max-w-5xl px-4 py-6">
     <Link href="/management/tours" className="text-[var(--color-mtb-dark)] underline">Nazaj na seznam tur</Link>
@@ -57,13 +90,34 @@ export function TourForm({initial}:{initial:ReturnType<typeof editorDetail>}) {
       <header className="my-5 flex flex-wrap items-center justify-between gap-3">
         <div><h1 className="text-2xl font-bold">#{saved.id} · {saved.values.title || "Neimenovana tura"}</h1>
           <p>{managementStatusLabel(saved.status)}{dirty && " · Neshranjene spremembe"}</p></div>
-        <div className="flex gap-2">{editing ? <>
+        <div className="flex flex-wrap gap-2">{editing ? <>
           <button type="submit" className={button} disabled={busy||!dirty}>{busy?"Shranjujem …":"Shrani"}</button>
           <button type="button" className={button} disabled={busy} onClick={cancel}>Prekliči</button></> :
-          saved.status==="DRAFT" ? <button type="button" className={button} onClick={()=>dispatch({type:"edit"})}>Uredi</button> :
+          saved.status === "DRAFT" ? (
+            <>
+              <Link className={button} href={"/management/tours/" + saved.id + "/preview"} target="_blank" rel="noopener" prefetch={false}>
+                Predogled
+              </Link>
+              <button type="button" className={button} disabled={publicationPending} onClick={() => {
+                setIssues([]);
+                dispatch({ type: "edit" });
+              }}>Uredi</button>
+              <button type="button" className={button} disabled={publicationPending} onClick={publish}>
+                {publicationPending ? "Objava v teku …" : "Objavi"}
+              </button>
+            </>
+          ) :
           <Link className={button} href={"/mtb/"+saved.id}>Javni pogled</Link>}</div>
       </header>
       {error && <p className="mb-3 text-red-800" role="alert">{error}</p>}
+      {issues.length > 0 && (
+        <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-4" role="alert">
+          <h2 className="font-semibold">Pred objavo dopolni podatke</h2>
+          <ul className="mt-2 list-disc space-y-1 pl-5">
+            {issues.map((issue) => <li key={issue}>{issue}</li>)}
+          </ul>
+        </div>
+      )}
       <p role="status">{notice}</p>
       {["Osnovni podatki","Opisi","Zahtevnost in značilnosti","Podlaga"].map(group=><fieldset key={group} disabled={!editing||busy} className={fieldsetStyle}>
         <legend className={legendStyle}>{group}</legend>

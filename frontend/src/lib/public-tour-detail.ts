@@ -238,8 +238,28 @@ export function parsePublicTourDetail(value: unknown): PublishedTourDetail {
   }
 
   return {
-    id: value.id as number,
+    ...parseTourPresentation(value, value.id as number, "PUBLISHED"),
     title: value.title,
+    publicationStatus: "PUBLISHED",
+    publishedAt: value.publishedAt,
+  };
+}
+
+export function parseManagementPreview(value: unknown, id: number): TourDetail {
+  if (!isRecord(value) || value.id !== id ||
+      (value.publicationStatus !== "DRAFT" && value.publicationStatus !== "PUBLISHED")) {
+    throw new Error("Invalid management tour response.");
+  }
+
+  return parseTourPresentation(value, id, value.publicationStatus);
+}
+
+function parseTourPresentation(
+  value: Record<string, unknown>, id: number, publicationStatus: TourDetail["publicationStatus"],
+): TourDetail {
+  return {
+    id,
+    title: nullableString(value.title),
     mountainRange: nullableString(value.mountainRange),
     countryCode: nullableString(value.countryCode),
     startLocation: parseStartLocation(value.startLocation),
@@ -256,8 +276,8 @@ export function parsePublicTourDetail(value: unknown): PublishedTourDetail {
     routeType: nullableEnum(value.routeType, ROUTE_TYPES),
     recommendedBikeTypes: parseBikeTypes(value.recommendedBikeTypes),
     surfaceComposition: parseSurfaceComposition(value.surfaceComposition),
-    publicationStatus: "PUBLISHED",
-    publishedAt: value.publishedAt,
+    publicationStatus,
+    publishedAt: nullableString(value.publishedAt),
     elevationProfile: parseElevationProfile(value.elevationProfile),
     routeGeometry: parseRouteGeometry(value.routeGeometry),
     photos: parsePhotos(value.photos),

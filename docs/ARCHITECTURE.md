@@ -164,3 +164,9 @@ The original GPX is retained separately in file storage. The backend stores it w
 For V1, the file is stored before the database transaction commits. A storage failure prevents the
 Tour from being persisted. If database persistence subsequently fails, the stored GPX can remain as
 an orphan; distributed transaction and cleanup machinery are intentionally outside this slice.
+
+### Tour photo storage
+
+M5.1 adds a private filesystem bundle per photo. The bundle contains the original and three
+uncropped WebP variants. See [Photo storage and processing](PHOTO_STORAGE.md) for deployment,
+storage keys, security controls, recovery, and the future database lifecycle and focal point.

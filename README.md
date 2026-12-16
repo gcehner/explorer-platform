@@ -58,3 +58,8 @@ The CLI can securely configure and validate a Garmin Connect Personal API key. S
 
 Backend integration tests require the isolated `explorer_test` PostGIS database. See
 [docs/TESTING.md](docs/TESTING.md) for setup and test commands.
+
+## Backend photo processing
+
+See [docs/PHOTO_STORAGE.md](docs/PHOTO_STORAGE.md) for private storage and ImageMagick setup,
+native test commands, and supported formats.

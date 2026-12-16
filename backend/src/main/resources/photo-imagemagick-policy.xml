@@ -1,0 +1,18 @@
+<policymap>
+  <policy domain="resource" name="width" value="12000"/>
+  <policy domain="resource" name="height" value="12000"/>
+  <policy domain="resource" name="area" value="50MP"/>
+  <policy domain="resource" name="memory" value="1024MiB"/>
+  <policy domain="resource" name="map" value="1024MiB"/>
+  <policy domain="resource" name="disk" value="1536MiB"/>
+  <policy domain="resource" name="thread" value="2"/>
+  <policy domain="resource" name="time" value="90"/>
+  <policy domain="resource" name="list-length" value="32"/>
+  <policy domain="delegate" rights="none" pattern="*"/>
+  <policy domain="filter" rights="none" pattern="*"/>
+  <policy domain="path" rights="none" pattern="@*"/>
+  <policy domain="coder" rights="none" pattern="*"/>
+  <policy domain="coder" rights="read" pattern="{HEIC,HEIF,JPEG,JPG,PNG,ICC,ICM}"/>
+  <policy domain="coder" rights="read|write" pattern="WEBP"/>
+  <policy domain="coder" rights="write" pattern="{INFO,NULL}"/>
+</policymap>

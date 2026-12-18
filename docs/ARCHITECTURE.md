@@ -170,3 +170,9 @@ an orphan; distributed transaction and cleanup machinery are intentionally outsi
 M5.1 adds a private filesystem bundle per photo. The bundle contains the original and three
 uncropped WebP variants. See [Photo storage and processing](PHOTO_STORAGE.md) for deployment,
 storage keys, security controls, recovery, and the future database lifecycle and focal point.
+
+M5.2 stores managed photo metadata in `tour_photo` while keeping the existing cover association.
+Photo mutations take the same tour row lock as editorial updates and publication. Native processing
+runs before taking the lock. Public media requests check current publication and photo ownership.
+Discovery and latest projections join only the selected cover. The photo filesystem lifecycle
+and operational reconciliation are described in [Photo storage and processing](PHOTO_STORAGE.md).

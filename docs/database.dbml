@@ -110,6 +110,18 @@ Table tour_photo {
   caption varchar(500) [note: 'Must not be blank when present.']
   display_order integer [not null, note: 'Must be non-negative.']
 
+  original_filename varchar(255) [note: 'Null for legacy references.']
+  original_mime_type varchar(32)
+  original_size_bytes bigint
+  original_width integer [note: 'Orientation-corrected full-sized still, before resizing.']
+  original_height integer [note: 'Orientation-corrected full-sized still, before resizing.']
+  original_sha256 varchar(64)
+  focal_point_x double [not null, default: 0.5]
+  focal_point_y double [not null, default: 0.5]
+  created_at timestamptz
+
+  Note: 'V7 constrains managed metadata as a complete group and keeps legacy metadata null. The managed image reference has a partial unique index. Display-order uniqueness is deferred to commit.'
+
   indexes {
     (tour_id, display_order) [unique, name: 'uq_tour_photo_display_order']
     (id, tour_id) [unique, name: 'uq_tour_photo_id_and_tour']

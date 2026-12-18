@@ -29,7 +29,7 @@ final class ImageMagickProcess {
         try {
             return collect(builder.start(), timeout);
         } catch (IOException e) {
-            throw new PhotoProcessingException("Could not start the configured ImageMagick executable.", e);
+            throw new PhotoProcessingException(PhotoProcessingException.Reason.UNAVAILABLE, "Could not start the configured ImageMagick executable.", e);
         }
     }
 
@@ -69,10 +69,10 @@ final class ImageMagickProcess {
                 }
             }
         } catch (TimeoutException e) {
-            throw new PhotoProcessingException("ImageMagick timed out.", e);
+            throw new PhotoProcessingException(PhotoProcessingException.Reason.TIMEOUT, "ImageMagick timed out.", e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new PhotoProcessingException("ImageMagick processing was interrupted.", e);
+            throw new PhotoProcessingException(PhotoProcessingException.Reason.UNAVAILABLE, "ImageMagick processing was interrupted.", e);
         } catch (IOException | ExecutionException e) {
             process.destroyForcibly();
             throw new PhotoProcessingException("Could not read ImageMagick output.", e);

@@ -66,7 +66,8 @@
 * [x] M4 — Published-tour editing and unpublication
 * [ ] M5 — Photo management
   * [x] M5.1 — Private photo storage and processing foundation. See [Photo storage and processing](PHOTO_STORAGE.md).
-  * [ ] M5.2–M5.4 — Database and media integration, management UI, public gallery and non-destructive focal points.
+  * [x] M5.2 — Photo database metadata, API, and media serving.
+  * [ ] M5.3–M5.4 — Management UI, public gallery and non-destructive focal point editor.
 * [ ] M6 — Tour deletion
 * [ ] M7 — Authentication and authorization
 

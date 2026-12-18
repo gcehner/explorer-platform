@@ -4,19 +4,29 @@ import java.nio.file.Path;
 
 /** Processes a staged input into the three variants in a private, empty directory. */
 public interface ImageProcessor {
-    Format process(Path input, Path outputDirectory);
+    ProcessedImage process(Path input, Path outputDirectory);
+
+    /** Dimensions reflect the orientation-corrected full-sized still, before resizing. */
+    record ProcessedImage(Format format, int width, int height) {}
 
     enum Format {
-        JPEG("jpg"), PNG("png"), WEBP("webp"), HEIC("heic"), HEIF("heif");
+        JPEG("jpg", "image/jpeg"), PNG("png", "image/png"), WEBP("webp", "image/webp"),
+        HEIC("heic", "image/heic"), HEIF("heif", "image/heif");
 
         private final String extension;
+        private final String mimeType;
 
-        Format(String extension) {
+        Format(String extension, String mimeType) {
             this.extension = extension;
+            this.mimeType = mimeType;
         }
 
         public String extension() {
             return extension;
+        }
+
+        public String mimeType() {
+            return mimeType;
         }
     }
 

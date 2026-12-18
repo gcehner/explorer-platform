@@ -41,7 +41,7 @@ public class TourReadService {
     public TourDetailResponse getPublishedTour(long id) {
         Tour tour = repository.findPublishedById(id)
                 .orElseThrow(() -> new NotFoundException("Tour was not found."));
-        return toResponse(tour);
+        return toResponse(tour, false);
     }
 
     @Transactional
@@ -52,6 +52,10 @@ public class TourReadService {
     }
 
     static TourDetailResponse toResponse(Tour tour) {
+        return toResponse(tour, true);
+    }
+
+    private static TourDetailResponse toResponse(Tour tour, boolean management) {
         Photo coverPhoto = tour.getCoverPhoto();
         return new TourDetailResponse(
                 tour.getId(),
@@ -89,12 +93,8 @@ public class TourReadService {
                         .toList(),
                 toResponse(tour.getRouteGeometry()),
                 tour.getPhotos().stream()
-                        .map(photo -> new PhotoResponse(
-                                photo.getId(),
-                                photo.getImageReference(),
-                                photo.getCaption(),
-                                photo.getDisplayOrder()
-                        ))
+                        .sorted(Comparator.comparingInt(Photo::getDisplayOrder))
+                        .map(photo -> PhotoResponse.from(tour.getId(), photo, management))
                         .toList(),
                 coverPhoto == null ? null : coverPhoto.getId(),
                 tour.getYoutubeVideoId()

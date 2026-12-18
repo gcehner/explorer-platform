@@ -63,3 +63,6 @@ Backend integration tests require the isolated `explorer_test` PostGIS database.
 
 See [docs/PHOTO_STORAGE.md](docs/PHOTO_STORAGE.md) for private storage and ImageMagick setup,
 native test commands, and supported formats.
+
+Run the isolated [manual photo API acceptance procedure](docs/PHOTO_ACCEPTANCE.md) after backend
+verification. The same guide records the separate development backup and V7 rollout procedure.

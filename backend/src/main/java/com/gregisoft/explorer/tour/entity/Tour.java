@@ -370,6 +370,14 @@ public class Tour {
         photo.setDisplayOrder(displayOrder);
     }
 
+    public void setPhotoOrder(List<Photo> ordered) {
+        if (ordered.size() != photos.size()
+                || !new java.util.HashSet<>(ordered).equals(new java.util.HashSet<>(photos))) {
+            throw new IllegalArgumentException("The order must contain every photo exactly once.");
+        }
+        for (int i = 0; i < ordered.size(); i++) ordered.get(i).setDisplayOrder(i);
+    }
+
     public void removePhoto(Photo photo) {
         requireOwnedPhoto(photo);
         if (coverPhoto == photo) {

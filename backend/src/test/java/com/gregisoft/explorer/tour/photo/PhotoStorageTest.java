@@ -19,7 +19,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class PhotoStorageTest {
     @TempDir Path temp;
     private static final byte[] ORIGINAL = {1, 2, 3, 4};
-    private static final byte[] VARIANT = {5, 6};
+    private static final byte[] VARIANT = java.util.Base64.getDecoder().decode(
+            "UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA");
 
     @Test
     void preservesOriginalAndExistingBundlesAndDeletesOnlyTheRequestedBundle() throws Exception {
@@ -80,7 +81,7 @@ class PhotoStorageTest {
             var broken = storage((input, output) -> {
                 write(output.resolve("large.webp"));
                 if (throwDuringProcessing) throw new PhotoProcessingException("Failure during conversion.");
-                return ImageProcessor.Format.JPEG;
+                return new ImageProcessor.ProcessedImage(ImageProcessor.Format.JPEG, 1, 1);
             });
             assertThrows(PhotoProcessingException.class, () -> broken.store(42, upload(ORIGINAL)));
             assertFalse(Files.exists(temp.resolve("tours")));
@@ -130,9 +131,9 @@ class PhotoStorageTest {
         return new ByteArrayInputStream(contents);
     }
 
-    private static ImageProcessor.Format writeVariants(Path input, Path output) {
+    private static ImageProcessor.ProcessedImage writeVariants(Path input, Path output) {
         for (var variant : ImageProcessor.Variant.values()) write(output.resolve(variant.filename()));
-        return ImageProcessor.Format.JPEG;
+        return new ImageProcessor.ProcessedImage(ImageProcessor.Format.JPEG, 1, 1);
     }
 
     private static void write(Path path) {

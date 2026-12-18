@@ -1,6 +1,7 @@
 package com.gregisoft.explorer.tour.repository;
 
 import com.gregisoft.explorer.tour.api.DurationRangeResponse;
+import com.gregisoft.explorer.tour.api.PhotoResponse;
 import com.gregisoft.explorer.tour.api.StartLocationResponse;
 import com.gregisoft.explorer.tour.api.TourSummaryResponse;
 import com.gregisoft.explorer.tour.service.TourDiscoveryCriteria;
@@ -56,8 +57,13 @@ public class TourDiscoveryRepository {
                     tour.exposure_rating,
                     tour.carrying_percentage,
                     tour.route_type,
-                    tour.published_at
+                    tour.published_at,
+                    cover.id,
+                    cover.focal_point_x,
+                    cover.focal_point_y
                 FROM tour
+                LEFT JOIN tour_photo cover ON cover.id = tour.cover_photo_id AND cover.tour_id = tour.id
+                    AND cover.original_sha256 IS NOT NULL
                 WHERE tour.publication_status = 'PUBLISHED'
                   AND tour.published_at <= :snapshotAt
                   AND tour.discovery_point && ST_MakeEnvelope(
@@ -121,8 +127,13 @@ public class TourDiscoveryRepository {
                     tour.exposure_rating,
                     tour.carrying_percentage,
                     tour.route_type,
-                    tour.published_at
+                    tour.published_at,
+                    cover.id,
+                    cover.focal_point_x,
+                    cover.focal_point_y
                 FROM tour
+                LEFT JOIN tour_photo cover ON cover.id = tour.cover_photo_id AND cover.tour_id = tour.id
+                    AND cover.original_sha256 IS NOT NULL
                 WHERE tour.publication_status = 'PUBLISHED'
                 ORDER BY tour.published_at DESC, tour.id DESC
                 """;
@@ -488,7 +499,10 @@ public class TourDiscoveryRepository {
                 enumValue(ExposureRating.class, row[14]),
                 number(row[15]),
                 enumValue(RouteType.class, row[16]),
-                offsetDateTime(row[17])
+                offsetDateTime(row[17]),
+                row[18] == null ? null : new PhotoResponse.Cover(((Number) row[18]).longValue(),
+                        doubleValue(row[19]), doubleValue(row[20]),
+                        PhotoResponse.Variants.forPhoto(((Number) row[0]).longValue(), ((Number) row[18]).longValue(), false))
         );
     }
 

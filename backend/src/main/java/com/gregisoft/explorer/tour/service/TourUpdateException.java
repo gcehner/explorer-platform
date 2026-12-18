@@ -21,6 +21,10 @@ public class TourUpdateException extends RuntimeException {
         return new TourUpdateException(422, message);
     }
 
+    public static TourUpdateException photoError(int status, String message) {
+        return new TourUpdateException(status, message);
+    }
+
     public int getStatus() {
         return status;
     }

@@ -1,8 +1,8 @@
 # Photo storage and processing
 
 M5.1 provides two backend services. `PhotoStorage` writes, opens and deletes complete photo
-bundles. `ImageProcessor` turns a privately staged original into WebP variants. No HTTP endpoint
-or database transaction calls these services in M5.1.
+bundles. `ImageProcessor` turns a privately staged original into WebP variants. M5.2 connects
+these services to the tour photo API and persists photo metadata in the V7 schema.
 
 ## Setup
 
@@ -69,14 +69,29 @@ an atomic rename makes it visible. Deletion first renames a complete bundle back
 The service rejects redirecting directories and symlink leaves. Treat filesystem permissions as
 part of this boundary. Other users and processes must lack write access to this tree.
 
-M5.2 should write the bundle before database commit and use the relative key in
-`tour_photo.image_reference`. On database rollback, attempt bundle deletion. Define reconciliation
-for unreferenced bundles if compensation fails. A committed deletion should remove the database
-reference before retiring media and provide a way to retry filesystem failures. Verify ownership
-and serialize conflicting lifecycle changes at the database boundary. Reconcile stale staging
-after a crash while processing is stopped. Back up the database and complete media tree from a
-consistent point in time and verify references after restoration, keeping originals private.
-Atomic rename governs visibility and does not guarantee persistence through a power loss.
+Upload writes the bundle before the short transaction takes a tour row lock and inserts the
+photo. When the transaction manager reports a rollback, the service reacquires the tour
+lock in a fresh transaction and checks that no managed row owns the bundle before deleting it.
+This also covers a failure at commit. Uncertain outcomes retain the bundle and log its key.
+Deletion commits cover and gallery
+changes first and then removes the physical bundle. A post-commit cleanup failure logs the
+key and reports that the record was removed. Legacy references stay in the database with
+null original metadata. They are never used as filesystem keys. V7 defers gallery position
+uniqueness to commit so a reorder can safely swap positions.
+
+For a read-only reconciliation report, stop all other backend instances, let any photo
+requests finish, and restart the remaining trusted local instance with
+`EXPLORER_PHOTOS_MAINTENANCE=true`. That setting pauses photo writes on the instance and
+enables `GET /api/management/photo-reconciliation`. The report lists records whose bundles
+are missing or incomplete, complete unreferenced bundles and legacy photo IDs. Staging
+entries are reported only after 24 hours. Drain all writers before checking any unreferenced
+bundle, including files finalized by uploads that have yet to commit. Reconciliation never
+deletes media. Restore normal configuration after inspection.
+
+Back up the database and complete media tree from a consistent point in time and verify
+references after restoration. Keep backups private. Atomic rename governs visibility and
+does not guarantee persistence through a power loss.
+
 
 The bundled ImageMagick policy limits coders, disables external delegates and file indirection,
 and sets 12,000-pixel per-axis limits, a 50 MP pixel-cache area threshold, 1 GiB memory and map
@@ -84,8 +99,14 @@ limits, a 1.5 GiB disk cache limit, two threads, 32 images in a native list and 
 runtime. Java also bounds upload size, probed pixels, concurrent work, subprocess time and captured
 output (32 KiB). Temporary files use the private staging tree. For deployment, use OS-enforced
 egress denial for the image process, CPU/memory/disk limits, and low-privilege filesystem access.
-Native codec allocations can fall outside ImageMagick's cache limits. For M5.2 also bound HTTP
-body size and request time before admitting an upload.
+Native codec allocations can fall outside ImageMagick's cache limits. Quarkus REST spools
+multipart files to disk, deletes them at response end, and caps the total body at 32 MiB,
+including multipart overhead. The service checks the per-file limit before processing,
+and storage enforces it while copying. Keep the Quarkus upload directory private and
+budget disk space for simultaneous HTTP uploads separately from native processing slots.
+Set proxy/client request timeouts for upload transfer and synchronous processing. Processing
+may take tens of seconds, and successive native commands each have their own timeout.
+Keep uploads tightly rate-limited at the local network boundary pending authentication.
 
 Before production, review the exact resolved native dependency SBOM for updates and advisories,
 especially ImageMagick, libheif, the HEVC decoder, libwebp and libpng. Revalidate replacement builds
@@ -121,7 +142,7 @@ the originals and processes copies sequentially in temporary storage. It never u
 
 ## Future focal point
 
-M5.2–M5.4 should carry normalized `focalPointX` and `focalPointY` across persistence, API and
+M5.2 persists and exposes normalized `focalPointX` and `focalPointY` across persistence, API and
 the editor, with coordinates in `0.0–1.0` and a default of `0.5` for each axis. The client
 uses them to position crops for each aspect ratio. Changing the focal point does not regenerate
 variants or change the original.

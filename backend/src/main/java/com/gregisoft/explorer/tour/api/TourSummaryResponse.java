@@ -22,6 +22,7 @@ public record TourSummaryResponse(
         ExposureRating exposureRating,
         Integer carryingPercentage,
         RouteType routeType,
-        OffsetDateTime publishedAt
+        OffsetDateTime publishedAt,
+        PhotoResponse.Cover coverPhoto
 ) {
 }

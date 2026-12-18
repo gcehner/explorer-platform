@@ -10,6 +10,11 @@ import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.security.DigestOutputStream;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
+import java.util.HexFormat;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -44,21 +49,22 @@ public class FileSystemPhotoStorage implements PhotoStorage {
     }
 
     @Override
-    public String store(long tourId, InputStream upload) {
+    public StoredPhoto storeWithMetadata(long tourId, InputStream upload) {
         if (tourId <= 0) throw new IllegalArgumentException("A positive tour ID is required.");
-        if (!admission.tryAcquire()) throw new PhotoProcessingException("Photo processing is busy. Try again later.");
+        if (!admission.tryAcquire()) throw new PhotoProcessingException(PhotoProcessingException.Reason.BUSY, "Photo processing is busy. Try again later.");
         try {
             Path root = root();
             Path staging = directory(root.resolve(".staging"), true);
             Path job = Files.createTempDirectory(staging, "upload-");
             try {
                 Path input = job.resolve("upload");
-                try (var output = Files.newOutputStream(input)) {
+                MessageDigest digest = sha256();
+                long remaining = maxBytes;
+                try (var output = new DigestOutputStream(Files.newOutputStream(input), digest)) {
                     byte[] buffer = new byte[8192];
-                    long remaining = maxBytes;
                     int count;
                     while ((count = upload.read(buffer)) != -1) {
-                        if (count > remaining) throw new PhotoProcessingException("The original exceeds the configured size limit.");
+                        if (count > remaining) throw new PhotoProcessingException(PhotoProcessingException.Reason.LIMIT, "The original exceeds the configured size limit.");
                         output.write(buffer, 0, count);
                         remaining -= count;
                     }
@@ -66,8 +72,8 @@ public class FileSystemPhotoStorage implements PhotoStorage {
                 }
 
                 Path bundle = Files.createDirectory(job.resolve("bundle"));
-                var format = processor.process(input, bundle);
-                Files.move(input, bundle.resolve("original." + format.extension()));
+                var image = processor.process(input, bundle);
+                Files.move(input, bundle.resolve("original." + image.format().extension()));
                 completeBundle(bundle);
 
                 String id = UUID.randomUUID().toString();
@@ -82,54 +88,108 @@ public class FileSystemPhotoStorage implements PhotoStorage {
                 } finally {
                     cleanup(reservation);
                 }
-                return "tours/" + tourId + "/" + id;
+                return new StoredPhoto("tours/" + tourId + "/" + id, image,
+                        maxBytes - remaining, HexFormat.of().formatHex(digest.digest()));
             } finally {
                 cleanup(job);
             }
         } catch (IOException e) {
-            throw new PhotoProcessingException("Could not store the photo bundle.", e);
+            throw new PhotoProcessingException(PhotoProcessingException.Reason.STORAGE, "Could not store the photo bundle.", e);
         } finally {
             admission.release();
         }
     }
 
     @Override
-    public InputStream openOriginal(String key) {
-        return open(key, null);
-    }
-
-    @Override
-    public InputStream openVariant(String key, ImageProcessor.Variant variant) {
-        return open(key, java.util.Objects.requireNonNull(variant));
-    }
-
-    private InputStream open(String key, ImageProcessor.Variant variant) {
+    public OpenMedia openMedia(String key, ImageProcessor.Variant variant) {
         try {
             Path bundle = locate(root(), key);
             Path original = completeBundle(bundle);
             Path file = variant == null ? original : bundle.resolve(variant.filename());
-            return Files.newInputStream(file, NOFOLLOW_LINKS);
+            if (variant != null) RasterContainer.verifyWebp(file);
+            var channel = Files.newByteChannel(file, NOFOLLOW_LINKS);
+            try {
+                return new OpenMedia(java.nio.channels.Channels.newInputStream(channel), channel.size());
+            } catch (IOException | RuntimeException e) {
+                channel.close();
+                throw e;
+            }
         } catch (IOException e) {
-            throw new PhotoProcessingException("Could not open the complete photo bundle.", e);
+            throw new PhotoProcessingException(PhotoProcessingException.Reason.STORAGE,
+                    "Could not open the complete photo bundle.", e);
         }
     }
+
+    /** Read-only scan to be used with photo writers stopped. Never follows redirected entries. */
+    public Inventory inventory(Instant olderThan) {
+        try {
+            Path root = root();
+            var bundles = new ArrayList<BundleEntry>();
+            var staging = new ArrayList<String>();
+            for (Path tour : entries(root.resolve("tours"))) {
+                String id = tour.getFileName().toString();
+                if (!id.matches("[1-9][0-9]{0,18}")) continue;
+                for (Path bundle : entries(tour)) {
+                    String key = "tours/" + id + "/" + bundle.getFileName();
+                    if (!KEY.matcher(key).matches()) continue;
+                    boolean complete;
+                    try {
+                        completeBundle(directory(bundle, false));
+                        complete = true;
+                    } catch (IOException e) {
+                        complete = false;
+                    }
+                    bundles.add(new BundleEntry(key, complete));
+                }
+            }
+            for (Path entry : entries(root.resolve(".staging"))) {
+                if (Files.getLastModifiedTime(entry, NOFOLLOW_LINKS).toInstant().isBefore(olderThan)) {
+                    staging.add(entry.getFileName().toString());
+                }
+            }
+            return new Inventory(List.copyOf(bundles), List.copyOf(staging));
+        } catch (IOException e) {
+            throw new PhotoProcessingException(PhotoProcessingException.Reason.STORAGE, "Could not scan photo storage.", e);
+        }
+    }
+
+    private static List<Path> entries(Path directory) throws IOException {
+        if (!Files.exists(directory, NOFOLLOW_LINKS)) return List.of();
+        try (var children = Files.list(directory(directory, false))) {
+            return children.sorted().toList();
+        }
+    }
+
+    private static MessageDigest sha256() {
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    public record BundleEntry(String key, boolean complete) {}
+    public record Inventory(List<BundleEntry> bundles, List<String> staleStaging) {}
 
     @Override
     public void delete(String key) {
         try {
             Path root = root();
-            Path bundle = locate(root, key);
+            Path bundle;
+            try {
+                bundle = locate(root, key);
+            } catch (NoSuchFileException e) {
+                return; // A missing bundle has already been removed.
+            }
             completeBundle(bundle);
             Path job = Files.createTempDirectory(directory(root.resolve(".staging"), true), "delete-");
             try {
                 Files.move(bundle, job.resolve("bundle"), ATOMIC_MOVE);
             } finally {
-                cleanup(job);
+                deleteTree(job);
             }
-        } catch (NoSuchFileException e) {
-            // A missing bundle has already been removed.
         } catch (IOException e) {
-            throw new PhotoProcessingException("Could not delete the photo bundle.", e);
+            throw new PhotoProcessingException(PhotoProcessingException.Reason.STORAGE, "Could not delete the photo bundle.", e);
         }
     }
 

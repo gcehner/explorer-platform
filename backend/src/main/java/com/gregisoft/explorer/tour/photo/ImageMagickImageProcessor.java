@@ -53,7 +53,7 @@ public class ImageMagickImageProcessor implements ImageProcessor {
     }
 
     @Override
-    public Format process(Path input, Path outputDirectory) {
+    public ProcessedImage process(Path input, Path outputDirectory) {
         Path executable = requiredFile(executablePath, "magick-executable");
         Path profile = requiredFile(profilePath, "srgb-profile");
         try {
@@ -64,7 +64,7 @@ public class ImageMagickImageProcessor implements ImageProcessor {
             try {
                 Path policy = work.resolve("policy.xml");
                 try (var source = getClass().getResourceAsStream(POLICY)) {
-                    if (source == null) throw new PhotoProcessingException("The ImageMagick policy resource is missing.");
+                    if (source == null) throw new PhotoProcessingException(PhotoProcessingException.Reason.UNAVAILABLE, "The ImageMagick policy resource is missing.");
                     Files.copy(source, policy);
                 }
                 Path trustedProfile = Files.copy(profile, work.resolve("srgb.icc"), StandardCopyOption.COPY_ATTRIBUTES);
@@ -75,12 +75,15 @@ public class ImageMagickImageProcessor implements ImageProcessor {
             } finally {
                 FileSystemPhotoStorage.deleteTree(work);
             }
-        } catch (IOException | BufferUnderflowException | NumberFormatException e) {
-            throw new PhotoProcessingException("Could not read the image or write its variants.", e);
+        } catch (BufferUnderflowException | NumberFormatException e) {
+            throw new PhotoProcessingException("Malformed image metadata.", e);
+        } catch (IOException e) {
+            throw new PhotoProcessingException(PhotoProcessingException.Reason.STORAGE,
+                    "Could not read the image or write its variants.", e);
         }
     }
 
-    private Format convert(Path input, Path directory, Path work, Path profile, Path executable,
+    private ProcessedImage convert(Path input, Path directory, Path work, Path profile, Path executable,
                            Map<String, String> env) throws IOException {
         Format detected = RasterContainer.inspect(input);
         HeifStill.Still still = detected == HEIF ? HeifStill.inspect(input, maxPixels) : null;
@@ -112,7 +115,7 @@ public class ImageMagickImageProcessor implements ImageProcessor {
         }
         arguments.add("null:");
         String[] oriented = run(executable, work, env, arguments).strip().split("\\|");
-        if (oriented.length != 2) throw new PhotoProcessingException("ImageMagick returned invalid image dimensions.");
+        if (oriented.length != 2) throw new PhotoProcessingException(PhotoProcessingException.Reason.UNAVAILABLE, "ImageMagick returned invalid image dimensions.");
         int width = Integer.parseInt(oriented[0]);
         int height = Integer.parseInt(oriented[1]);
         for (Variant variant : Variant.values()) {
@@ -123,10 +126,10 @@ public class ImageMagickImageProcessor implements ImageProcessor {
             int expectedWidth = Math.max(1, (int) Math.round(width * scale));
             int expectedHeight = Math.max(1, (int) Math.round(height * scale));
             if (result.format != WEBP || result.width != expectedWidth || result.height != expectedHeight) {
-                throw new PhotoProcessingException("ImageMagick returned an invalid WebP variant.");
+                throw new PhotoProcessingException(PhotoProcessingException.Reason.UNAVAILABLE, "ImageMagick returned an invalid WebP variant.");
             }
         }
-        return format;
+        return new ProcessedImage(format, width, height);
     }
 
     private Probe probe(Path image, Path executable, Path work, Map<String, String> env) {
@@ -140,7 +143,7 @@ public class ImageMagickImageProcessor implements ImageProcessor {
             int width = Integer.parseInt(result[1]);
             int height = Integer.parseInt(result[2]);
             if (width <= 0 || height <= 0 || (long) width * height > maxPixels) {
-                throw new PhotoProcessingException("Image dimensions exceed the configured pixel limit.");
+                throw new PhotoProcessingException(PhotoProcessingException.Reason.LIMIT, "Image dimensions exceed the configured pixel limit.");
             }
             return new Probe(format, width, height, List.of(result[4].split(",")).contains("icc"), result[5]);
         } catch (IllegalArgumentException ex) {
@@ -159,7 +162,7 @@ public class ImageMagickImageProcessor implements ImageProcessor {
                 || !supports(formats, "JPEG", "r") || !supports(formats, "PNG", "r")
                 || !supports(formats, "WEBP", "rw")
                 || !policies.contains(work.toString())) {
-            throw new PhotoProcessingException("ImageMagick 7 Q16-HDRI with HEIC, JPEG, PNG, WebP, LCMS and the bundled policy is required.");
+            throw new PhotoProcessingException(PhotoProcessingException.Reason.UNAVAILABLE, "ImageMagick 7 Q16-HDRI with HEIC, JPEG, PNG, WebP, LCMS and the bundled policy is required.");
         }
         validated = true;
     }
@@ -177,7 +180,7 @@ public class ImageMagickImageProcessor implements ImageProcessor {
             Path path = Path.of(value.get());
             if (path.isAbsolute() && Files.isRegularFile(path)) return path.normalize();
         }
-        throw new PhotoProcessingException("Configure explorer.photos." + property + " as an absolute file path.");
+        throw new PhotoProcessingException(PhotoProcessingException.Reason.UNAVAILABLE, "Configure explorer.photos." + property + " as an absolute file path.");
     }
 
     private record Probe(Format format, int width, int height, boolean icc, String colorSpace) {

@@ -1,9 +1,8 @@
 package com.gregisoft.explorer.tour.photo;
 
+import java.io.BufferedInputStream;
+import java.io.DataInputStream;
 import java.io.IOException;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Set;
@@ -12,68 +11,90 @@ import static com.gregisoft.explorer.tour.photo.ImageProcessor.Format.*;
 
 final class RasterContainer {
     private static final long PNG_SIGNATURE = 0x89504e470d0a1a0aL;
-    private static final Set<String> WEBP_OUTPUT = Set.of("VP8 ", "VP8L", "VP8X", "ALPH");
+    private static final int RIFF = 0x52494646;
+    private static final int WEBP_TAG = 0x57454250;
+    private static final Set<Integer> WEBP_OUTPUT = Set.of(0x56503820, 0x5650384c, 0x56503858, 0x414c5048);
 
     static ImageProcessor.Format inspect(Path input) throws IOException {
-        var data = ByteBuffer.wrap(Files.readAllBytes(input));
-        if (data.remaining() < 12) throw invalid();
-        if (Short.toUnsignedInt(data.getShort(0)) == 0xffd8) return JPEG;
-        if (data.getLong(0) == PNG_SIGNATURE) {
-            data.position(8);
-            while (data.hasRemaining()) {
-                int size = data.getInt();
-                String type = tag(data);
-                if (size < 0 || size > data.remaining() - 4) throw invalid();
-                if (type.equals("acTL")) throw new PhotoProcessingException("Animated PNG is unsupported.");
-                if (type.equals("cICP")
-                        && (size != 4 || data.get(data.position()) != 1 || data.get(data.position() + 1) != 13)) {
-                    throw new PhotoProcessingException("Unsupported HDR or ambiguous PNG color characteristics.");
-                }
-                data.position(data.position() + size + 4);
-                if (type.equals("IEND") && !data.hasRemaining()) return PNG;
+        try (var stream = open(input)) {
+            long header = stream.readLong();
+            if ((header >>> 48) == 0xffd8) return JPEG;
+            if (header == PNG_SIGNATURE) {
+                png(stream, Files.size(input) - 8);
+                return PNG;
             }
+            if ((int) (header >>> 32) == RIFF) {
+                webp(stream, (int) header, Files.size(input), false);
+                return WEBP;
+            }
+            if ((int) header == 0x66747970) return HEIF; // ftyp
+            throw invalid();
+        } catch (java.io.EOFException e) {
             throw invalid();
         }
-        if (data.getInt(0) == 0x52494646) {
-            webp(data, false);
-            return WEBP;
-        }
-        if (data.getInt(4) == 0x66747970) return HEIF;
-        throw invalid();
     }
 
     static void verifyWebp(Path output) throws IOException {
-        webp(ByteBuffer.wrap(Files.readAllBytes(output)), true);
+        try (var stream = open(output)) {
+            if (stream.readInt() != RIFF) throw invalid();
+            webp(stream, stream.readInt(), Files.size(output), true);
+        } catch (java.io.EOFException e) {
+            throw invalid();
+        }
     }
 
-    private static void webp(ByteBuffer data, boolean optimized) {
-        if (!tag(data).equals("RIFF")) throw invalid();
-        data.order(ByteOrder.LITTLE_ENDIAN);
-        long size = Integer.toUnsignedLong(data.getInt());
-        if (size != data.limit() - 8L || !tag(data).equals("WEBP")) throw invalid();
+    private static void png(DataInputStream data, long remaining) throws IOException {
+        while (remaining >= 12) {
+            long size = Integer.toUnsignedLong(data.readInt());
+            int type = data.readInt();
+            if (size > remaining - 12) throw invalid();
+            if (type == 0x6163544c) throw new PhotoProcessingException("Animated PNG is unsupported."); // acTL
+            if (type == 0x63494350) { // cICP
+                if (size != 4 || data.readUnsignedByte() != 1 || data.readUnsignedByte() != 13) {
+                    throw new PhotoProcessingException("Unsupported HDR or ambiguous PNG color characteristics.");
+                }
+                data.skipNBytes(6); // Remaining fields and CRC
+            } else {
+                data.skipNBytes(size + 4);
+            }
+            remaining -= 12 + size;
+            if (type == 0x49454e44 && remaining == 0 && size == 0) return; // IEND
+        }
+        throw invalid();
+    }
+
+    private static void webp(DataInputStream data, int length, long fileSize, boolean optimized) throws IOException {
+        long size = Integer.toUnsignedLong(Integer.reverseBytes(length));
+        if (size != fileSize - 8 || data.readInt() != WEBP_TAG) throw invalid();
+        long remaining = size - 4;
         int images = 0;
-        while (data.hasRemaining()) {
-            String type = tag(data);
-            long length = Integer.toUnsignedLong(data.getInt());
-            long padded = length + (length & 1);
-            if (padded > data.remaining() || length == 0) throw invalid();
-            if (type.equals("ANIM") || type.equals("ANMF")
-                    || (type.equals("VP8X") && (data.get(data.position()) & 2) != 0)) {
+        while (remaining >= 8) {
+            int type = data.readInt();
+            long chunkLength = Integer.toUnsignedLong(Integer.reverseBytes(data.readInt()));
+            long padded = chunkLength + (chunkLength & 1);
+            if (padded > remaining - 8 || chunkLength == 0) throw invalid();
+            if (type == 0x414e494d || type == 0x414e4d46) { // ANIM, ANMF
                 throw new PhotoProcessingException("Animated WebP is unsupported.");
+            }
+            if (type == 0x56503858) { // VP8X
+                if ((data.readUnsignedByte() & 2) != 0) {
+                    throw new PhotoProcessingException("Animated WebP is unsupported.");
+                }
+                data.skipNBytes(padded - 1);
+            } else {
+                data.skipNBytes(padded);
             }
             if (optimized && !WEBP_OUTPUT.contains(type)) {
                 throw new PhotoProcessingException("Unexpected metadata or data in optimized WebP.");
             }
-            if (type.equals("VP8 ") || type.equals("VP8L")) images++;
-            data.position(data.position() + (int) padded);
+            if (type == 0x56503820 || type == 0x5650384c) images++; // VP8, VP8L
+            remaining -= padded + 8;
         }
-        if (images != 1) throw invalid();
+        if (remaining != 0 || images != 1) throw invalid();
     }
 
-    private static String tag(ByteBuffer data) {
-        byte[] bytes = new byte[4];
-        data.get(bytes);
-        return new String(bytes, StandardCharsets.US_ASCII);
+    private static DataInputStream open(Path path) throws IOException {
+        return new DataInputStream(new BufferedInputStream(Files.newInputStream(path)));
     }
 
     private static PhotoProcessingException invalid() {

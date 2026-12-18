@@ -363,3 +363,64 @@ The tour and its associations remain available through management. Fresh public
 detail, discovery, latest, map, and geometry requests exclude it. Publishing the
 draft again assigns a new UTC timestamp. Repeating publish on an already published
 tour preserves its current timestamp.
+
+## Tour photo API
+
+Photo management applies to both DRAFT and PUBLISHED tours. The local management API is
+unauthenticated. Restrict its network access to trusted users until M7.
+
+| Method and path | Request | Success |
+| --- | --- | --- |
+| `GET /api/management/tours/{id}/photos` | — | 200 with `{coverPhotoId, photos}` |
+| `POST /api/management/tours/{id}/photos` | One multipart file part named `file` | 201 with photo metadata |
+| `PATCH /api/management/tours/{id}/photos/{photoId}` | Object with any of `caption`, `focalPointX`, `focalPointY` | 200 with photo metadata |
+| `DELETE /api/management/tours/{id}/photos/{photoId}` | — | 204 |
+| `PUT /api/management/tours/{id}/photos/order` | `{"photoIds":[12,9]}` with the complete current gallery | 200 with updated gallery |
+| `PUT /api/management/tours/{id}/cover-photo` | `{"photoId":12}` or `{"photoId":null}` | 200 with updated gallery |
+
+New photos append to the gallery. The first upload to an empty gallery becomes its cover.
+Clearing a cover while photos remain keeps it clear on subsequent uploads. Deleting the cover
+clears it, and reordering preserves it. A reorder must contain each current photo exactly once.
+Deletes and reorders compact positions starting at zero. Photos and a cover are optional for
+publication. Photo writes preserve tour publication status and timestamp.
+
+Each management photo contains `id`, `caption`, `displayOrder`, `focalPointX`, `focalPointY`,
+`variants` (`large`, `medium`, `thumbnail` relative API URLs), `legacy`, `originalFilename`,
+`originalMimeType`, `originalSizeBytes`, `originalWidth`, `originalHeight`, `originalSha256`,
+`createdAt` (UTC), and `originalDownloadUrl`. The dimensions describe the orientation-corrected
+full-sized primary image before resizing. Focal points are relative to that orientation, with
+`(0,0)` at top left and `(1,1)` at bottom right. Each coordinate defaults to `0.5` and must be
+a finite number in the inclusive range. PATCH leaves omitted properties alone, clears captions
+on `null` (or blank text), and validates captions against the 500-character limit. It never rewrites
+image files. Legacy photos have null original metadata and no managed media URLs.
+
+Photo endpoints use `{"message":"..."}` for application errors. Invalid shapes or unknown fields
+return 400, missing tours and mismatched or missing photos return 404, stale or incomplete
+reorder membership returns 409, size and image resource limits return 413, and invalid images
+or editorial values return 422. Busy or unavailable image processing returns 503. Quarkus may
+return a framework response for multipart or transport errors. A 500 after DELETE can mean the
+record was committed as deleted but its files need reconciliation. Refresh the gallery before
+retrying. An upload with an unconfirmed database outcome should also be checked before retrying.
+
+### Media responses
+
+- `GET` and `HEAD /api/management/tours/{id}/photos/{photoId}/{variant}` support `original`,
+  `large`, `medium`, and `thumbnail`.
+- `GET` and `HEAD /api/tours/{id}/photos/{photoId}/{variant}` serve only `large`, `medium`,
+  and `thumbnail` for a photo belonging to a PUBLISHED tour.
+
+Responses use the detected original MIME type or `image/webp`, include `Content-Length`,
+and use `Cache-Control: no-store`. Original downloads use an attachment disposition with
+an encoded filename. Public requests for originals, draft or deleted photos, unrecognized
+variants, and missing or incomplete bundles return 404. Already downloaded copies cannot be
+revoked.
+
+Tour detail adds focal points, dimensions and variant links to each photo and retains
+`coverPhotoId`. For managed images the compatibility field `imageReference` is the medium
+API URL. Legacy absolute HTTP(S) display URLs without credentials, query, or fragment may
+still appear in that compatibility field. Legacy filesystem references are never serialized.
+Latest and discovery list responses add a nullable `coverPhoto` with `id`, two focal coordinates
+and three variant URLs. Public responses omit original metadata and storage keys.
+
+A trusted local operator can call `GET /api/management/photo-reconciliation` only with
+photo maintenance enabled. See [storage and recovery](PHOTO_STORAGE.md).

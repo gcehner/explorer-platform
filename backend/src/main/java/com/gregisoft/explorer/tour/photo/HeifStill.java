@@ -23,10 +23,10 @@ final class HeifStill {
     }
 
     static Still inspect(Path input, long maxPixels) throws IOException {
-        var top = boxes(ByteBuffer.wrap(Files.readAllBytes(input)));
+        var top = readMetadata(input);
         ByteBuffer ftyp = required(top, "ftyp");
         String brand = fourcc(ftyp);
-        if (!FILE_BRANDS.contains(brand) || top.stream().anyMatch(box -> box.type.equals("moov"))) {
+        if (!FILE_BRANDS.contains(brand)) {
             throw new PhotoProcessingException("Unsupported HEIF brand or timed sequence.");
         }
 
@@ -60,7 +60,7 @@ final class HeifStill {
                     long width = Integer.toUnsignedLong(spatial.getInt());
                     long height = Integer.toUnsignedLong(spatial.getInt());
                     if (width == 0 || height == 0 || width > maxPixels / height) {
-                        throw new PhotoProcessingException("HEIF coded dimensions exceed the configured pixel limit.");
+                        throw new PhotoProcessingException(PhotoProcessingException.Reason.LIMIT, "HEIF coded dimensions exceed the configured pixel limit.");
                     }
                 }
                 if (property.type.equals("av1C") || property.type.equals("vvcC")
@@ -126,6 +126,46 @@ final class HeifStill {
             int size = unsignedShort(body);
             for (int i = 0; i < size; i++) images.add(wide ? body.getInt() : unsignedShort(body));
         }
+    }
+
+    private static List<Box> readMetadata(Path input) throws IOException {
+        var result = new ArrayList<Box>();
+        long remaining = Files.size(input);
+        try (var data = new java.io.DataInputStream(new java.io.BufferedInputStream(Files.newInputStream(input)))) {
+            int count = 0;
+            while (remaining >= 8) {
+                if (++count > 8192) throw malformed();
+                long size = Integer.toUnsignedLong(data.readInt());
+                byte[] tag = data.readNBytes(4);
+                if (tag.length != 4) throw malformed();
+                String type = new String(tag, StandardCharsets.US_ASCII);
+                int header = 8;
+                if (size == 1) {
+                    if (remaining < 16) throw malformed();
+                    size = data.readLong();
+                    header = 16;
+                }
+                if (size == 0 && header == 8) size = remaining;
+                if (size < header || size > remaining) throw malformed();
+                long length = size - header;
+                if (type.equals("moov")) throw new PhotoProcessingException("Timed HEIF sequences are unsupported.");
+                if (type.equals("ftyp") || type.equals("meta")) {
+                    if (result.stream().anyMatch(box -> box.type.equals(type)) || length > 8 * 1024 * 1024) {
+                        throw malformed();
+                    }
+                    byte[] content = data.readNBytes((int) length);
+                    if (content.length != length) throw malformed();
+                    result.add(new Box(type, ByteBuffer.wrap(content)));
+                } else {
+                    data.skipNBytes(length);
+                }
+                remaining -= size;
+            }
+        } catch (java.io.EOFException e) {
+            throw malformed();
+        }
+        if (remaining != 0) throw malformed();
+        return result;
     }
 
     private static List<Box> boxes(ByteBuffer content) {

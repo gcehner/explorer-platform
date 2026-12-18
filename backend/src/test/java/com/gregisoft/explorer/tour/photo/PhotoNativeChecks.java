@@ -60,11 +60,20 @@ public final class PhotoNativeChecks {
             throws Exception {
         long start = System.nanoTime();
         byte[] before = Files.readAllBytes(original);
-        String key;
+        PhotoStorage.StoredPhoto stored;
         try (var input = Files.newInputStream(original)) {
-            key = storage.store(1, input);
+            stored = storage.storeWithMetadata(1, input);
         }
+        String key = stored.key();
         try {
+            var image = stored.image();
+            var hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(before));
+            if (!stored.sha256().equals(hash) || stored.sizeBytes() != before.length) {
+                throw new IllegalStateException("Returned metadata differs from the original.");
+            }
+            if (!Files.isRegularFile(root.resolve(key).resolve("original." + image.format().extension()))) {
+                throw new IllegalStateException("Validated format and original extension differ.");
+            }
             try (var input = storage.openOriginal(key)) {
                 if (!MessageDigest.isEqual(before, input.readAllBytes())) throw new IllegalStateException("Original differs.");
             }
@@ -79,7 +88,10 @@ public final class PhotoNativeChecks {
                         List.of("identify", "-format", "%w %h %[channels]", output.toString())).strip().split(" ");
                 int width = Integer.parseInt(measure[0]);
                 int height = Integer.parseInt(measure[1]);
-                if (Math.max(width, height) > variant.edge()) throw new IllegalStateException("Variant exceeds its size limit.");
+                double scale = Math.min(1, (double) variant.edge() / Math.max(image.width(), image.height()));
+                if (width != Math.round(image.width() * scale) || height != Math.round(image.height() * scale)) {
+                    throw new IllegalStateException("Variant dimensions differ from the orientation-corrected metadata.");
+                }
                 if (ratio == 0) ratio = (double) width / height;
                 if (Math.abs(width - height * ratio) > 2.5) throw new IllegalStateException("Variant aspect ratio changed.");
                 if (name.equals("alpha.png") && !measure[2].contains("a")) {
@@ -94,7 +106,6 @@ public final class PhotoNativeChecks {
                     List.of("-define", "heic:preserve-orientation=true", original.toString(), "-auto-orient"));
             if (name.equals("display-p3-10bit.heic")) verifyReference(executable, root, key,
                     List.of(original.toString(), "-intent", "relative", "-profile", srgbProfile.toString()));
-            String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(before));
             System.out.printf("PASS %s%s (%.2fs)%s%n", name, privateInput ? " SHA-256 verified " + hash : "",
                     (System.nanoTime() - start) / 1e9, dimensions);
         } finally {
